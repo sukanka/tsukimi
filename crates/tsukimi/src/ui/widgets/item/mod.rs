@@ -770,9 +770,12 @@ impl ItemPage {
         hero.set_play_sensitive(true);
         hero.set_loading(false);
 
+        let date_created = intro
+            .date_created()
+            .and_then(|date| chrono::DateTime::<chrono::Utc>::from_timestamp(date.to_unix(), 0));
         self.imp()
             .sections
-            .set_media_info(playback.media_sources, None);
+            .set_media_info(playback.media_sources, date_created);
         self.schedule_hero_top_margin_sync();
     }
 
