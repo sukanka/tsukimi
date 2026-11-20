@@ -6,6 +6,7 @@ on:
     branches:
       - "main"
       - "feat/cross-platform"
+      - "master"
     tags:
       - "*"
     paths-ignore:
@@ -38,6 +39,11 @@ jobs:
     uses: ./.github/workflows/build_linux.yml
     secrets: inherit
 
+  archlinux:
+    name: Arch Linux
+    uses: ./.github/workflows/build_archlinux.yml
+    secrets: inherit
+
   windows:
     name: Windows
     uses: ./.github/workflows/build_windows.yml
@@ -50,7 +56,7 @@ jobs:
 
   artifacts:
     name: Artifacts
-    if: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag') }}
+    if: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || github.ref_type == 'tag') }}
     uses: ./.github/workflows/artifacts.yml
-    needs: [linux, windows, android]
+    needs: [linux, archlinux, windows, android]
     secrets: inherit
