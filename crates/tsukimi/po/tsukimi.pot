@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Tsukimi / Main\n"
 "Report-Msgid-Bugs-To: https://hosted.weblate.org/projects/tsukimi/main/\n"
-"POT-Creation-Date: 2026-12-25 09:36+0100\n"
+"POT-Creation-Date: 2027-01-01 19:49+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -14,41 +14,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "X-Generator: Weblate 2027.1.0.dev0\n"
-
-#: crates/tsukimi/resources/ui/account.ui:6
-#: crates/tsukimi/resources/ui/account.ui:14
-msgid "Add a New Server"
-msgstr ""
-
-#: crates/tsukimi/resources/ui/account.ui:45
-msgid "Enter the server details below."
-msgstr ""
-
-#: crates/tsukimi/resources/ui/account.ui:48
-#: crates/tsukimi/resources/ui/identify_dialog.ui:75
-msgid "Name"
-msgstr ""
-
-#: crates/tsukimi/resources/ui/account.ui:66
-msgid "Server Address"
-msgstr ""
-
-#: crates/tsukimi/resources/ui/account.ui:85
-msgid "Port"
-msgstr ""
-
-#: crates/tsukimi/resources/ui/account.ui:92
-msgid "Username"
-msgstr ""
-
-#: crates/tsukimi/resources/ui/account.ui:97
-msgid "Password"
-msgstr ""
-
-#: crates/tsukimi/resources/ui/account.ui:108
-#: crates/tsukimi/resources/ui/account_settings.ui:596
-msgid "Add"
-msgstr ""
 
 #: crates/tsukimi/resources/ui/account_settings.ui:4
 msgid "Settings"
@@ -73,7 +38,6 @@ msgstr ""
 
 #: crates/tsukimi/resources/ui/account_settings.ui:30
 #: crates/tsukimi/resources/ui/account_settings.ui:56
-#: crates/tsukimi/resources/ui/account_settings.ui:212
 msgid "Default"
 msgstr ""
 
@@ -128,7 +92,7 @@ msgid "Compact"
 msgstr ""
 
 #: crates/tsukimi/resources/ui/account_settings.ui:133
-#: crates/tsukimi/resources/ui/danmaku_popover.ui:202
+#: crates/tsukimi/resources/ui/danmaku_popover.ui:228
 msgid "Full"
 msgstr ""
 
@@ -169,148 +133,175 @@ msgid "Excessive thread counts may exhaust the system's connection pool"
 msgstr ""
 
 #: crates/tsukimi/resources/ui/account_settings.ui:203
-#: crates/tsukimi/resources/ui/mpv_control_sidebar.ui:429
-msgid "Background"
-msgstr ""
-
-#: crates/tsukimi/resources/ui/account_settings.ui:235
-#: crates/tsukimi/resources/ui/danmaku_popover.ui:126
-msgid "Opacity"
-msgstr ""
-
-#: crates/tsukimi/resources/ui/account_settings.ui:249
-msgid "Blur"
-msgstr ""
-
-#: crates/tsukimi/resources/ui/account_settings.ui:254
-msgid "Blur Radius"
-msgstr ""
-
-#: crates/tsukimi/resources/ui/account_settings.ui:270
 #: crates/tsukimi/resources/ui/mpv_control_sidebar.ui:84
 msgid "Cache"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/account_settings.ui:273
+#: crates/tsukimi/resources/ui/account_settings.ui:206
 msgid "Clear Cache"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/account_settings.ui:288
+#: crates/tsukimi/resources/ui/account_settings.ui:221
 msgid "Others"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/account_settings.ui:291
-#: crates/tsukimi/resources/ui/account_settings.ui:502
+#: crates/tsukimi/resources/ui/account_settings.ui:224
+#: crates/tsukimi/resources/ui/account_settings.ui:487
 msgid "Preferred Video Version"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/account_settings.ui:303
+#: crates/tsukimi/resources/ui/account_settings.ui:236
 msgid "Account"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/account_settings.ui:316
-#: crates/tsukimi/resources/ui/account_settings.ui:333
+#: crates/tsukimi/resources/ui/account_settings.ui:249
+#: crates/tsukimi/resources/ui/account_settings.ui:266
 msgid "Change Password"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/account_settings.ui:319
+#: crates/tsukimi/resources/ui/account_settings.ui:252
 msgid "New Password"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/account_settings.ui:324
+#: crates/tsukimi/resources/ui/account_settings.ui:257
 msgid "Confirm Password"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/account_settings.ui:347
+#: crates/tsukimi/resources/ui/account_settings.ui:280
 msgid "Media"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/account_settings.ui:352
+#: crates/tsukimi/resources/ui/account_settings.ui:285
+#: crates/tsukimi/resources/ui/danmaku_popover.ui:14
+#: crates/tsukimi/resources/ui/danmaku_popover.ui:23
+#: crates/tsukimi/resources/ui/mpvpage.ui:397
+#: crates/tsukimi/src/ui/mpv/danmaku_popover.rs:48
+msgid "Danmaku"
+msgstr ""
+
+#: crates/tsukimi/resources/ui/account_settings.ui:286
+msgid ""
+"App credentials apply to all servers. Leave both fields blank to use the "
+"defaults."
+msgstr ""
+
+#: crates/tsukimi/resources/ui/account_settings.ui:289
+#: crates/tsukimi/resources/ui/danmaku_popover.ui:74
+msgid "Danmaku Server"
+msgstr ""
+
+#: crates/tsukimi/resources/ui/account_settings.ui:295
+msgid "Server Name"
+msgstr ""
+
+#: crates/tsukimi/resources/ui/account_settings.ui:301
+#: crates/tsukimi/src/ui/widgets/account_add.rs:325
+msgid "Server URL"
+msgstr ""
+
+#: crates/tsukimi/resources/ui/account_settings.ui:308
+msgid "App ID"
+msgstr ""
+
+#: crates/tsukimi/resources/ui/account_settings.ui:313
+msgid "App Secret"
+msgstr ""
+
+#: crates/tsukimi/resources/ui/account_settings.ui:318
+msgid "Apply Danmaku Settings"
+msgstr ""
+
+#: crates/tsukimi/resources/ui/account_settings.ui:324
+msgid "Remove Server"
+msgstr ""
+
+#: crates/tsukimi/resources/ui/account_settings.ui:336
 msgid "Music Player"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/account_settings.ui:355
+#: crates/tsukimi/resources/ui/account_settings.ui:339
 #: crates/tsukimi/resources/ui/player_toolbar.ui:223
 msgid "Repeat Mode"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/account_settings.ui:359
+#: crates/tsukimi/resources/ui/account_settings.ui:343
 #: crates/tsukimi/resources/ui/player_toolbar.ui:257
 msgid "Repeat One"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/account_settings.ui:360
+#: crates/tsukimi/resources/ui/account_settings.ui:344
 #: crates/tsukimi/resources/ui/player_toolbar.ui:261
 msgid "Repeat All"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/account_settings.ui:361
-#: crates/tsukimi/resources/ui/account_settings.ui:389
+#: crates/tsukimi/resources/ui/account_settings.ui:345
+#: crates/tsukimi/resources/ui/account_settings.ui:373
 #: crates/tsukimi/resources/ui/player_toolbar.ui:265
 msgid "None"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/account_settings.ui:371
+#: crates/tsukimi/resources/ui/account_settings.ui:355
 msgid "Video Player"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/account_settings.ui:372
+#: crates/tsukimi/resources/ui/account_settings.ui:356
+#: crates/tsukimi/resources/ui/account_settings.ui:453
 msgid "Requires restart"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/account_settings.ui:375
+#: crates/tsukimi/resources/ui/account_settings.ui:359
 msgid "Enable external config"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/account_settings.ui:380
+#: crates/tsukimi/resources/ui/account_settings.ui:364
 msgid "Config dir"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/account_settings.ui:405
+#: crates/tsukimi/resources/ui/account_settings.ui:389
 msgid "GPU Context"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/account_settings.ui:408
+#: crates/tsukimi/resources/ui/account_settings.ui:392
 #: crates/tsukimi/resources/ui/mpv_control_sidebar.ui:532
 msgid "Auto"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/account_settings.ui:468
-msgid "HDR (Experimental)"
+#: crates/tsukimi/resources/ui/account_settings.ui:452
+msgid "HDR"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/account_settings.ui:471
-msgid "Rec. 2100"
+#: crates/tsukimi/resources/ui/account_settings.ui:456
+msgid "Force GTK HDR rendering"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/account_settings.ui:480
+#: crates/tsukimi/resources/ui/account_settings.ui:465
 msgid "Preferred Version"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/account_settings.ui:503
+#: crates/tsukimi/resources/ui/account_settings.ui:488
 msgid ""
 "Weight is ordered from high to low, until a specific version is matched, or "
 "the highest matching version is obtained before clearing the match list"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/account_settings.ui:518
+#: crates/tsukimi/resources/ui/account_settings.ui:503
 msgid "Descriptors"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/account_settings.ui:540
+#: crates/tsukimi/resources/ui/account_settings.ui:525
 msgid "It is recommended to set no more than 3 lines"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/account_settings.ui:560
+#: crates/tsukimi/resources/ui/account_settings.ui:545
 msgid "No Descriptors"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/account_settings.ui:579
+#: crates/tsukimi/resources/ui/account_settings.ui:564
 msgid "Add a descriptor"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/account_settings.ui:590
-#: crates/tsukimi/resources/ui/account_settings.ui:700
+#: crates/tsukimi/resources/ui/account_settings.ui:575
+#: crates/tsukimi/resources/ui/account_settings.ui:685
 #: crates/tsukimi/src/ui/widgets/identify/search_page.rs:130
 #: crates/tsukimi/src/ui/widgets/image_dialog/search_page.rs:151
 #: crates/tsukimi/src/ui/widgets/metadata_dialog.rs:289
@@ -319,184 +310,243 @@ msgstr ""
 msgid "Cancel"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/account_settings.ui:621
-#: crates/tsukimi/resources/ui/account_settings.ui:731
+#: crates/tsukimi/resources/ui/account_settings.ui:581
+#: crates/tsukimi/resources/ui/account.ui:130
+msgid "Add"
+msgstr ""
+
+#: crates/tsukimi/resources/ui/account_settings.ui:606
+#: crates/tsukimi/resources/ui/account_settings.ui:716
 msgid "This will use exact matching to obtain a list"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/account_settings.ui:624
-#: crates/tsukimi/resources/ui/account_settings.ui:734
+#: crates/tsukimi/resources/ui/account_settings.ui:609
+#: crates/tsukimi/resources/ui/account_settings.ui:719
 msgid "Descriptor Type"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/account_settings.ui:629
-#: crates/tsukimi/resources/ui/account_settings.ui:739
+#: crates/tsukimi/resources/ui/account_settings.ui:614
+#: crates/tsukimi/resources/ui/account_settings.ui:724
 msgid "String"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/account_settings.ui:630
-#: crates/tsukimi/resources/ui/account_settings.ui:740
+#: crates/tsukimi/resources/ui/account_settings.ui:615
+#: crates/tsukimi/resources/ui/account_settings.ui:725
 msgid "Regular Expression"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/account_settings.ui:642
-#: crates/tsukimi/resources/ui/account_settings.ui:752
+#: crates/tsukimi/resources/ui/account_settings.ui:627
+#: crates/tsukimi/resources/ui/account_settings.ui:737
 msgid "Descriptor"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/account_settings.ui:647
-#: crates/tsukimi/resources/ui/account_settings.ui:757
+#: crates/tsukimi/resources/ui/account_settings.ui:632
+#: crates/tsukimi/resources/ui/account_settings.ui:742
 msgid "Descriptor should not be too long"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/account_settings.ui:658
-#: crates/tsukimi/resources/ui/account_settings.ui:768
+#: crates/tsukimi/resources/ui/account_settings.ui:643
+#: crates/tsukimi/resources/ui/account_settings.ui:753
 msgid "eg. 1080p"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/account_settings.ui:669
-#: crates/tsukimi/resources/ui/account_settings.ui:779
+#: crates/tsukimi/resources/ui/account_settings.ui:654
+#: crates/tsukimi/resources/ui/account_settings.ui:764
 msgid "eg. 1080p.*WebDL"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/account_settings.ui:689
+#: crates/tsukimi/resources/ui/account_settings.ui:674
 msgid "Edit descriptor"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/account_settings.ui:706
+#: crates/tsukimi/resources/ui/account_settings.ui:691
 #: crates/tsukimi/resources/ui/image_dialog_edit_page.ui:37
+#: crates/tsukimi/src/ui/widgets/account_add.rs:140
 msgid "Save"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/account_settings.ui:799
+#: crates/tsukimi/resources/ui/account_settings.ui:784
 msgid "Change folder"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/account_settings.ui:801
+#: crates/tsukimi/resources/ui/account_settings.ui:786
 msgid "Select new mpv config folder"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/danmaku_popover.ui:14
-#: crates/tsukimi/resources/ui/danmaku_popover.ui:23
-#: crates/tsukimi/resources/ui/mpvpage.ui:397
-#: crates/tsukimi/src/ui/mpv/danmaku_popover.rs:41
-msgid "Danmaku"
+#: crates/tsukimi/resources/ui/account.ui:6
+#: crates/tsukimi/resources/ui/account.ui:14
+msgid "Add a New Server"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/danmaku_popover.ui:34
-#: crates/tsukimi/src/ui/mpv/danmaku_popover.rs:56
+#: crates/tsukimi/resources/ui/account.ui:45
+msgid "Enter the server details below."
+msgstr ""
+
+#: crates/tsukimi/resources/ui/account.ui:48
+#: crates/tsukimi/resources/ui/identify_dialog.ui:75
+#: crates/tsukimi/src/ui/widgets/account_add.rs:323
+msgid "Name"
+msgstr ""
+
+#: crates/tsukimi/resources/ui/account.ui:66
+msgid "Server Address"
+msgstr ""
+
+#: crates/tsukimi/resources/ui/account.ui:85
+msgid "Port"
+msgstr ""
+
+#: crates/tsukimi/resources/ui/account.ui:92
+msgid "URL Path Prefix (optional)"
+msgstr ""
+
+#: crates/tsukimi/resources/ui/account.ui:97
+msgid "Route Name (optional)"
+msgstr ""
+
+#: crates/tsukimi/resources/ui/account.ui:102
+msgid "Username"
+msgstr ""
+
+#: crates/tsukimi/resources/ui/account.ui:107
+msgid "Password"
+msgstr ""
+
+#: crates/tsukimi/resources/ui/account.ui:116
+msgid "Additional Routes"
+msgstr ""
+
+#: crates/tsukimi/resources/ui/account.ui:119
+msgid "Add Route"
+msgstr ""
+
+#: crates/tsukimi/resources/ui/danmaku_popover.ui:35
+#: crates/tsukimi/src/ui/mpv/danmaku_popover.rs:62
 msgid "Disabled"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/danmaku_popover.ui:75
+#: crates/tsukimi/resources/ui/danmaku_popover.ui:82
 msgid "Search Manually"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/danmaku_popover.ui:93
-#: crates/tsukimi/resources/ui/danmaku_popover.ui:112
+#: crates/tsukimi/resources/ui/danmaku_popover.ui:100
+#: crates/tsukimi/resources/ui/danmaku_popover.ui:119
 msgid "Danmaku Settings"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/danmaku_popover.ui:141
+#: crates/tsukimi/resources/ui/danmaku_popover.ui:133
+msgid "Opacity"
+msgstr ""
+
+#: crates/tsukimi/resources/ui/danmaku_popover.ui:148
 #: crates/tsukimi/resources/ui/mpv_control_sidebar.ui:478
 msgid "Speed"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/danmaku_popover.ui:156
-msgid "Font Size"
-msgstr ""
-
-#: crates/tsukimi/resources/ui/danmaku_popover.ui:171
-msgid "Font Weight"
-msgstr ""
-
-#: crates/tsukimi/resources/ui/danmaku_popover.ui:176
-msgid "Thin"
-msgstr ""
-
-#: crates/tsukimi/resources/ui/danmaku_popover.ui:177
-msgid "Ultralight"
-msgstr ""
-
-#: crates/tsukimi/resources/ui/danmaku_popover.ui:178
-msgid "Light"
-msgstr ""
-
-#: crates/tsukimi/resources/ui/danmaku_popover.ui:179
-msgid "Semilight"
-msgstr ""
-
-#: crates/tsukimi/resources/ui/danmaku_popover.ui:180
-msgid "Book"
-msgstr ""
-
-#: crates/tsukimi/resources/ui/danmaku_popover.ui:181
-msgid "Normal"
+#: crates/tsukimi/resources/ui/danmaku_popover.ui:163
+msgid "Font"
 msgstr ""
 
 #: crates/tsukimi/resources/ui/danmaku_popover.ui:182
-msgid "Medium"
+msgid "Font Size"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/danmaku_popover.ui:183
-msgid "Semibold"
+#: crates/tsukimi/resources/ui/danmaku_popover.ui:197
+msgid "Font Weight"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/danmaku_popover.ui:184
-msgid "Bold"
-msgstr ""
-
-#: crates/tsukimi/resources/ui/danmaku_popover.ui:185
-msgid "Ultrabold"
-msgstr ""
-
-#: crates/tsukimi/resources/ui/danmaku_popover.ui:186
-msgid "Heavy"
-msgstr ""
-
-#: crates/tsukimi/resources/ui/danmaku_popover.ui:187
-msgid "Ultraheavy"
-msgstr ""
-
-#: crates/tsukimi/resources/ui/danmaku_popover.ui:195
-msgid "Danmaku Intensity"
-msgstr ""
-
-#: crates/tsukimi/resources/ui/danmaku_popover.ui:200
-msgid "Quarter"
-msgstr ""
-
-#: crates/tsukimi/resources/ui/danmaku_popover.ui:201
-msgid "Half"
+#: crates/tsukimi/resources/ui/danmaku_popover.ui:202
+msgid "Thin"
 msgstr ""
 
 #: crates/tsukimi/resources/ui/danmaku_popover.ui:203
-msgid "Allow Overlay"
+msgid "Ultralight"
+msgstr ""
+
+#: crates/tsukimi/resources/ui/danmaku_popover.ui:204
+msgid "Light"
+msgstr ""
+
+#: crates/tsukimi/resources/ui/danmaku_popover.ui:205
+msgid "Semilight"
+msgstr ""
+
+#: crates/tsukimi/resources/ui/danmaku_popover.ui:206
+msgid "Book"
+msgstr ""
+
+#: crates/tsukimi/resources/ui/danmaku_popover.ui:207
+msgid "Normal"
+msgstr ""
+
+#: crates/tsukimi/resources/ui/danmaku_popover.ui:208
+msgid "Medium"
+msgstr ""
+
+#: crates/tsukimi/resources/ui/danmaku_popover.ui:209
+msgid "Semibold"
+msgstr ""
+
+#: crates/tsukimi/resources/ui/danmaku_popover.ui:210
+msgid "Bold"
 msgstr ""
 
 #: crates/tsukimi/resources/ui/danmaku_popover.ui:211
-msgid "Spacing"
+msgid "Ultrabold"
 msgstr ""
 
 #: crates/tsukimi/resources/ui/danmaku_popover.ui:212
-msgid "N x Font Size"
+msgid "Heavy"
+msgstr ""
+
+#: crates/tsukimi/resources/ui/danmaku_popover.ui:213
+msgid "Ultraheavy"
+msgstr ""
+
+#: crates/tsukimi/resources/ui/danmaku_popover.ui:221
+msgid "Danmaku Intensity"
+msgstr ""
+
+#: crates/tsukimi/resources/ui/danmaku_popover.ui:226
+msgid "Quarter"
 msgstr ""
 
 #: crates/tsukimi/resources/ui/danmaku_popover.ui:227
+msgid "Half"
+msgstr ""
+
+#: crates/tsukimi/resources/ui/danmaku_popover.ui:229
+msgid "Allow Overlay"
+msgstr ""
+
+#: crates/tsukimi/resources/ui/danmaku_popover.ui:237
+msgid "Spacing"
+msgstr ""
+
+#: crates/tsukimi/resources/ui/danmaku_popover.ui:238
+msgid "N x Font Size"
+msgstr ""
+
+#: crates/tsukimi/resources/ui/danmaku_popover.ui:253
 msgid "Stroke Size"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/danmaku_popover.ui:228
-#: crates/tsukimi/resources/ui/danmaku_popover.ui:244
+#: crates/tsukimi/resources/ui/danmaku_popover.ui:254
+#: crates/tsukimi/resources/ui/danmaku_popover.ui:270
+#: crates/tsukimi/resources/ui/danmaku_popover.ui:286
 msgid "px"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/danmaku_popover.ui:243
+#: crates/tsukimi/resources/ui/danmaku_popover.ui:269
 #: crates/tsukimi/resources/ui/mpv_control_sidebar.ui:325
 msgid "Shadow Offset"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/danmaku_popover.ui:263
+#: crates/tsukimi/resources/ui/danmaku_popover.ui:285
+msgid "Shadow Radius"
+msgstr ""
+
+#: crates/tsukimi/resources/ui/danmaku_popover.ui:305
 #: crates/tsukimi/resources/ui/media_viewer.ui:36
 #: crates/tsukimi/resources/ui/media_viewer.ui:38
 msgid "Back"
@@ -532,7 +582,7 @@ msgstr ""
 
 #: crates/tsukimi/resources/ui/danmaku_search_dialog.ui:45
 #: crates/tsukimi/resources/ui/search_bar.ui:71
-#: crates/tsukimi/src/ui/widgets/item/mod.rs:1280
+#: crates/tsukimi/src/ui/widgets/item/mod.rs:1288
 msgid "Movie"
 msgstr ""
 
@@ -570,7 +620,7 @@ msgstr ""
 #: crates/tsukimi/resources/ui/search.ui:4
 #: crates/tsukimi/resources/ui/search_bar.ui:23
 #: crates/tsukimi/resources/ui/window.ui:21
-#: crates/tsukimi/src/ui/widgets/window.rs:435
+#: crates/tsukimi/src/ui/widgets/window.rs:438
 msgid "Search"
 msgstr ""
 
@@ -630,13 +680,13 @@ msgid "Continue Play"
 msgstr ""
 
 #: crates/tsukimi/resources/ui/filter.ui:78
-#: crates/tsukimi/src/ui/widgets/item/mod.rs:1592
+#: crates/tsukimi/src/ui/widgets/item/mod.rs:1600
 #: crates/tsukimi/src/ui/widgets/list.rs:136
 msgid "Genres"
 msgstr ""
 
 #: crates/tsukimi/resources/ui/filter.ui:85
-#: crates/tsukimi/src/ui/widgets/item/mod.rs:1589
+#: crates/tsukimi/src/ui/widgets/item/mod.rs:1597
 #: crates/tsukimi/src/ui/widgets/list.rs:135
 msgid "Tags"
 msgstr ""
@@ -650,7 +700,7 @@ msgid "Official Ratings"
 msgstr ""
 
 #: crates/tsukimi/resources/ui/filter.ui:106
-#: crates/tsukimi/src/ui/widgets/item/mod.rs:1583
+#: crates/tsukimi/src/ui/widgets/item/mod.rs:1591
 msgid "Studios"
 msgstr ""
 
@@ -690,7 +740,6 @@ msgstr ""
 
 #: crates/tsukimi/resources/ui/home.ui:24
 #: crates/tsukimi/src/ui/widgets/home.rs:362
-#: crates/tsukimi/src/ui/widgets/home.rs:425
 msgid "Next Up"
 msgstr ""
 
@@ -699,9 +748,9 @@ msgstr ""
 msgid "Drag to reorder"
 msgstr ""
 
+#: crates/tsukimi/resources/ui/identify_dialog_search_page.ui:4
 #: crates/tsukimi/resources/ui/identify_dialog.ui:6
 #: crates/tsukimi/resources/ui/identify_dialog.ui:14
-#: crates/tsukimi/resources/ui/identify_dialog_search_page.ui:4
 #: crates/tsukimi/resources/ui/pop-menu.ui:57
 #: crates/tsukimi/src/ui/widgets/identify/search_page.rs:125
 msgid "Identify"
@@ -720,7 +769,7 @@ msgstr ""
 
 #: crates/tsukimi/resources/ui/identify_dialog.ui:62
 #: crates/tsukimi/resources/ui/image_dialog_search_page.ui:54
-#: crates/tsukimi/src/ui/widgets/item/mod.rs:347
+#: crates/tsukimi/src/ui/widgets/item/mod.rs:349
 msgid "Loading..."
 msgstr ""
 
@@ -846,6 +895,16 @@ msgstr ""
 msgid "Subtitle: "
 msgstr ""
 
+#: crates/tsukimi/resources/ui/item.ui:139
+#: crates/tsukimi/src/ui/widgets/account_add.rs:327
+msgid "Route"
+msgstr ""
+
+#: crates/tsukimi/resources/ui/item.ui:140
+#: crates/tsukimi/resources/ui/window.ui:449
+msgid "Switch Route"
+msgstr ""
+
 #: crates/tsukimi/resources/ui/liked.ui:70
 msgid "Your favorite items will be placed here"
 msgstr ""
@@ -934,7 +993,7 @@ msgid "Upcoming"
 msgstr ""
 
 #: crates/tsukimi/resources/ui/mpv_control_sidebar.ui:5
-#: crates/tsukimi/resources/ui/window.ui:628
+#: crates/tsukimi/resources/ui/window.ui:639
 msgid "Advanced Settings"
 msgstr ""
 
@@ -1078,6 +1137,10 @@ msgstr ""
 
 #: crates/tsukimi/resources/ui/mpv_control_sidebar.ui:411
 msgid "Border"
+msgstr ""
+
+#: crates/tsukimi/resources/ui/mpv_control_sidebar.ui:429
+msgid "Background"
 msgstr ""
 
 #: crates/tsukimi/resources/ui/mpv_control_sidebar.ui:449
@@ -1319,7 +1382,7 @@ msgstr ""
 #: crates/tsukimi/resources/ui/mpv_control_sidebar.ui:922
 msgid ""
 "Specifies the algorithm used for tone-mapping images onto the target "
-"display. This is relevant for both HDR->SDR conversion as well as gamut "
+"display. This is relevant for both HDR-&gt;SDR conversion as well as gamut "
 "reduction."
 msgstr ""
 
@@ -1409,8 +1472,8 @@ msgstr ""
 #: crates/tsukimi/resources/ui/mpv_control_sidebar.ui:1082
 msgid ""
 "Threshold below which frame ratio interpolation gets disabled (default: "
-"0.01). This is calculated as abs(disphz/vfps - 1) < threshold. Set this to "
-"-1 to disable this logic."
+"0.01). This is calculated as abs(disphz/vfps - 1) &lt; threshold. Set this "
+"to -1 to disable this logic."
 msgstr ""
 
 #: crates/tsukimi/resources/ui/mpv_control_sidebar.ui:1098
@@ -1591,6 +1654,24 @@ msgstr ""
 msgid "auto-safe (default)"
 msgstr ""
 
+#: crates/tsukimi/resources/ui/mpv_menu_actions.ui:12
+#: crates/tsukimi/resources/ui/mpvpage.ui:257
+msgid "Backward"
+msgstr ""
+
+#: crates/tsukimi/resources/ui/mpv_menu_actions.ui:27
+#: crates/tsukimi/resources/ui/player_toolbar.ui:116
+#: crates/tsukimi/src/ui/mpv/page.rs:507 crates/tsukimi/src/ui/mpv/page.rs:509
+#: crates/tsukimi/src/ui/widgets/item/hero.rs:367
+#: crates/tsukimi/src/ui/widgets/item/mod.rs:1042
+msgid "Play"
+msgstr ""
+
+#: crates/tsukimi/resources/ui/mpv_menu_actions.ui:42
+#: crates/tsukimi/resources/ui/mpvpage.ui:300
+msgid "Forward"
+msgstr ""
+
 #: crates/tsukimi/resources/ui/mpv_menu.ui:11
 msgid "_Next"
 msgstr ""
@@ -1609,8 +1690,8 @@ msgstr ""
 
 #: crates/tsukimi/resources/ui/mpv_menu.ui:35
 #: crates/tsukimi/resources/ui/mpvpage.ui:181
-#: crates/tsukimi/resources/ui/window.ui:577
-#: crates/tsukimi/resources/ui/window.ui:599
+#: crates/tsukimi/resources/ui/window.ui:588
+#: crates/tsukimi/resources/ui/window.ui:610
 msgid "Playlist"
 msgstr ""
 
@@ -1629,22 +1710,25 @@ msgstr ""
 msgid "_Keyboard shortcuts"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/mpv_menu_actions.ui:12
-#: crates/tsukimi/resources/ui/mpvpage.ui:257
-msgid "Backward"
+#: crates/tsukimi/resources/ui/mpvpage.ui:110
+msgid "Stop and quit"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/mpv_menu_actions.ui:27
-#: crates/tsukimi/resources/ui/player_toolbar.ui:116
-#: crates/tsukimi/src/ui/mpv/page.rs:413 crates/tsukimi/src/ui/mpv/page.rs:415
-#: crates/tsukimi/src/ui/widgets/item/hero.rs:367
-#: crates/tsukimi/src/ui/widgets/item/mod.rs:1034
-msgid "Play"
+#: crates/tsukimi/resources/ui/mpvpage.ui:167
+msgid "Shortcuts"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/mpv_menu_actions.ui:42
-#: crates/tsukimi/resources/ui/mpvpage.ui:300
-msgid "Forward"
+#: crates/tsukimi/resources/ui/mpvpage.ui:195
+msgid "Media info (MPV)"
+msgstr ""
+
+#: crates/tsukimi/resources/ui/mpvpage.ui:281
+#: crates/tsukimi/src/ui/mpv/page.rs:512 crates/tsukimi/src/ui/mpv/page.rs:514
+msgid "Pause"
+msgstr ""
+
+#: crates/tsukimi/resources/ui/mpvpage.ui:385
+msgid "Adjust Volume"
 msgstr ""
 
 #: crates/tsukimi/resources/ui/mpv_shortcuts_window.ui:9
@@ -1819,27 +1903,6 @@ msgstr ""
 msgid "Quit and Save Position"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/mpvpage.ui:110
-msgid "Stop and quit"
-msgstr ""
-
-#: crates/tsukimi/resources/ui/mpvpage.ui:167
-msgid "Shortcuts"
-msgstr ""
-
-#: crates/tsukimi/resources/ui/mpvpage.ui:195
-msgid "Media info (MPV)"
-msgstr ""
-
-#: crates/tsukimi/resources/ui/mpvpage.ui:281
-#: crates/tsukimi/src/ui/mpv/page.rs:418 crates/tsukimi/src/ui/mpv/page.rs:420
-msgid "Pause"
-msgstr ""
-
-#: crates/tsukimi/resources/ui/mpvpage.ui:385
-msgid "Adjust Volume"
-msgstr ""
-
 #: crates/tsukimi/resources/ui/player_toolbar.ui:104
 msgid "Previous"
 msgstr ""
@@ -1909,7 +1972,7 @@ msgid "Search Types"
 msgstr ""
 
 #: crates/tsukimi/resources/ui/search_bar.ui:65
-#: crates/tsukimi/src/ui/widgets/item/mod.rs:1287
+#: crates/tsukimi/src/ui/widgets/item/mod.rs:1295
 msgid "Series"
 msgstr ""
 
@@ -1927,7 +1990,7 @@ msgid "Music Album"
 msgstr ""
 
 #: crates/tsukimi/resources/ui/search_bar.ui:107
-#: crates/tsukimi/src/ui/widgets/item/mod.rs:1294
+#: crates/tsukimi/src/ui/widgets/item/mod.rs:1302
 msgid "Episode"
 msgstr ""
 
@@ -2082,30 +2145,30 @@ msgstr ""
 msgid "Log Out"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/window.ui:463
+#: crates/tsukimi/resources/ui/window.ui:474
 msgid "Contents"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/window.ui:466
-#: crates/tsukimi/src/ui/widgets/window.rs:367
+#: crates/tsukimi/resources/ui/window.ui:477
+#: crates/tsukimi/src/ui/widgets/window.rs:370
 msgid "Home"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/window.ui:472
+#: crates/tsukimi/resources/ui/window.ui:483
 #: crates/tsukimi/src/ui/widgets/list.rs:137
-#: crates/tsukimi/src/ui/widgets/window.rs:382
+#: crates/tsukimi/src/ui/widgets/window.rs:385
 msgid "Liked"
 msgstr ""
 
-#: crates/tsukimi/resources/ui/window.ui:480
+#: crates/tsukimi/resources/ui/window.ui:491
 msgid "Servers"
 msgstr ""
 
-#: crates/tsukimi/src/client/error.rs:19
+#: crates/tsukimi/src/client/error.rs:31
 msgid "Timeout Error, Check your internet connection"
 msgstr ""
 
-#: crates/tsukimi/src/client/error.rs:22
+#: crates/tsukimi/src/client/error.rs:34
 msgid "Connection Error, Check your internet connection"
 msgstr ""
 
@@ -2145,170 +2208,181 @@ msgstr ""
 msgid "Deband settings cleared."
 msgstr ""
 
-#: crates/tsukimi/src/ui/mpv/danmaku_popover.rs:39
+#: crates/tsukimi/src/ui/mpv/danmaku_popover.rs:46
+#, rust-format
 msgid "{count} Danmaku Loaded"
 msgstr ""
 
-#: crates/tsukimi/src/ui/mpv/danmaku_popover.rs:47
+#: crates/tsukimi/src/ui/mpv/danmaku_popover.rs:54
 msgid "Searching"
 msgstr ""
 
-#: crates/tsukimi/src/ui/mpv/danmaku_popover.rs:48
+#: crates/tsukimi/src/ui/mpv/danmaku_popover.rs:55
 msgid "Loading"
 msgstr ""
 
-#: crates/tsukimi/src/ui/mpv/danmaku_popover.rs:51
-#: crates/tsukimi/src/ui/mpv/danmaku_search_dialog.rs:287
+#: crates/tsukimi/src/ui/mpv/danmaku_popover.rs:59
 msgid "No danmaku found"
 msgstr ""
 
-#: crates/tsukimi/src/ui/mpv/danmaku_popover.rs:53
-msgid "This feature requires an official build"
+#: crates/tsukimi/src/ui/mpv/danmaku_popover.rs:60
+msgid "Danmaku source unavailable"
 msgstr ""
 
-#: crates/tsukimi/src/ui/mpv/danmaku_popover.rs:55
+#: crates/tsukimi/src/ui/mpv/danmaku_popover.rs:61
 msgid "Not loaded"
 msgstr ""
 
-#: crates/tsukimi/src/ui/mpv/danmaku_popover.rs:57
+#: crates/tsukimi/src/ui/mpv/danmaku_popover.rs:63
 msgid "Maybe there is something wrong"
 msgstr ""
 
-#: crates/tsukimi/src/ui/mpv/danmaku_popover.rs:63
-msgid "From 弹弹play开放弹幕网络 (Auto Matched)"
+#: crates/tsukimi/src/ui/mpv/danmaku_popover.rs:70
+#, rust-format
+msgid "From {source} (Auto Matched)"
 msgstr ""
 
-#: crates/tsukimi/src/ui/mpv/danmaku_popover.rs:65
-msgid "From 弹弹play开放弹幕网络 (Manually Matched)"
+#: crates/tsukimi/src/ui/mpv/danmaku_popover.rs:73
+#, rust-format
+msgid "From {source} (Manually Matched)"
 msgstr ""
 
-#: crates/tsukimi/src/ui/mpv/danmaku_search_dialog.rs:195
+#: crates/tsukimi/src/ui/mpv/danmaku_popover.rs:75
+msgid "From external danmaku track"
+msgstr ""
+
+#: crates/tsukimi/src/ui/mpv/danmaku_popover.rs:408
+msgid "Failed to select danmaku server."
+msgstr ""
+
+#: crates/tsukimi/src/ui/mpv/danmaku_search_dialog.rs:209
 msgid "Enter at least two characters"
 msgstr ""
 
-#: crates/tsukimi/src/ui/mpv/danmaku_search_dialog.rs:215
+#: crates/tsukimi/src/ui/mpv/danmaku_search_dialog.rs:232
 msgid "No matching anime found"
 msgstr ""
 
-#: crates/tsukimi/src/ui/mpv/danmaku_search_dialog.rs:219
+#: crates/tsukimi/src/ui/mpv/danmaku_search_dialog.rs:236
 msgid "Search failed"
 msgstr ""
 
-#: crates/tsukimi/src/ui/mpv/danmaku_search_dialog.rs:250
+#: crates/tsukimi/src/ui/mpv/danmaku_search_dialog.rs:270
 msgid "Invalid episode ID"
 msgstr ""
 
-#: crates/tsukimi/src/ui/mpv/danmaku_search_dialog.rs:289
-msgid "Failed to load danmaku"
-msgstr ""
-
-#: crates/tsukimi/src/ui/mpv/danmaku_search_dialog.rs:350
-msgid "No episodes found"
-msgstr ""
-
-#: crates/tsukimi/src/ui/mpv/danmaku_search_dialog.rs:354
-msgid "Failed to load episodes"
-msgstr ""
-
-#: crates/tsukimi/src/ui/mpv/page.rs:789
+#: crates/tsukimi/src/ui/mpv/page.rs:1128
 msgid "Initializing..."
 msgstr ""
 
-#: crates/tsukimi/src/ui/mpv/page.rs:827 crates/tsukimi/src/ui/mpv/page.rs:895
-msgid "No media source found"
-msgstr ""
-
-#: crates/tsukimi/src/ui/mpv/page.rs:974
+#: crates/tsukimi/src/ui/mpv/page.rs:1320
 msgid "Skip Intro"
 msgstr ""
 
-#: crates/tsukimi/src/ui/mpv/page.rs:975
+#: crates/tsukimi/src/ui/mpv/page.rs:1321
 msgid "Skip Outro"
 msgstr ""
 
-#: crates/tsukimi/src/ui/mpv/page.rs:1122
+#: crates/tsukimi/src/ui/mpv/page.rs:1471
 msgid "No more video found"
 msgstr ""
 
-#: crates/tsukimi/src/ui/mpv/page.rs:1232
+#: crates/tsukimi/src/ui/mpv/page.rs:1573
 msgid ""
 "MPV has been shutdown, Application will exit.\n"
 "Tsukimi can't restart MPV."
 msgstr ""
 
-#: crates/tsukimi/src/ui/provider/actions.rs:56
-#: crates/tsukimi/src/ui/widgets/identify/search_page.rs:162
-#: crates/tsukimi/src/ui/widgets/image_dialog/search_page.rs:181
-#: crates/tsukimi/src/ui/widgets/item_actionbox.rs:121
-#: crates/tsukimi/src/ui/widgets/item_actionbox.rs:187
-#: crates/tsukimi/src/ui/widgets/item_actionbox.rs:220
-#: crates/tsukimi/src/ui/widgets/metadata_dialog.rs:313
-#: crates/tsukimi/src/ui/widgets/tu_item/action.rs:98
-msgid "Success"
-msgstr ""
-
-#: crates/tsukimi/src/ui/provider/tu_item.rs:643
+#: crates/tsukimi/src/ui/provider/tu_item.rs:646
 msgid "No next up video found"
 msgstr ""
 
-#: crates/tsukimi/src/ui/provider/tu_item.rs:672
+#: crates/tsukimi/src/ui/provider/tu_item.rs:675
 #: crates/tsukimi/src/ui/widgets/tu_overview_item.rs:276
 msgid "Present"
 msgstr ""
 
-#: crates/tsukimi/src/ui/provider/tu_item.rs:680
-#: crates/tsukimi/src/ui/provider/tu_item.rs:698
-#: crates/tsukimi/src/ui/provider/tu_item.rs:721
-#: crates/tsukimi/src/ui/provider/tu_item.rs:744
+#: crates/tsukimi/src/ui/provider/tu_item.rs:683
+#: crates/tsukimi/src/ui/provider/tu_item.rs:701
+#: crates/tsukimi/src/ui/provider/tu_item.rs:724
 #: crates/tsukimi/src/ui/provider/tu_item.rs:747
+#: crates/tsukimi/src/ui/provider/tu_item.rs:750
 msgid "Unknown"
 msgstr ""
 
-#: crates/tsukimi/src/ui/widgets/account_add.rs:151
-msgid "Fields must be filled in"
+#: crates/tsukimi/src/ui/widgets/account_add.rs:139
+msgid "Edit Server"
 msgstr ""
 
-#: crates/tsukimi/src/ui/widgets/account_add.rs:201
+#: crates/tsukimi/src/ui/widgets/account_add.rs:192
 msgid "Server edited successfully"
 msgstr ""
 
-#: crates/tsukimi/src/ui/widgets/account_add.rs:206
+#: crates/tsukimi/src/ui/widgets/account_add.rs:194
 msgid "Server added successfully"
 msgstr ""
 
-#: crates/tsukimi/src/ui/widgets/account_settings.rs:238
+#: crates/tsukimi/src/ui/widgets/account_add.rs:212
+msgid "Fields must be filled in"
+msgstr ""
+
+#: crates/tsukimi/src/ui/widgets/account_add.rs:228
+msgid "Route name is required"
+msgstr ""
+
+#: crates/tsukimi/src/ui/widgets/account_add.rs:356
+msgid "Delete Route"
+msgstr ""
+
+#: crates/tsukimi/src/ui/widgets/account_settings.rs:239
 msgid "Password cannot be empty!"
 msgstr ""
 
-#: crates/tsukimi/src/ui/widgets/account_settings.rs:242
+#: crates/tsukimi/src/ui/widgets/account_settings.rs:243
 msgid "Passwords do not match!"
 msgstr ""
 
-#: crates/tsukimi/src/ui/widgets/account_settings.rs:249
+#: crates/tsukimi/src/ui/widgets/account_settings.rs:250
 msgid "Password changed successfully! Please login again."
 msgstr ""
 
-#: crates/tsukimi/src/ui/widgets/account_settings.rs:253
+#: crates/tsukimi/src/ui/widgets/account_settings.rs:254
 msgid "Failed to change password"
 msgstr ""
 
-#: crates/tsukimi/src/ui/widgets/account_settings.rs:287
-msgid "Cache Cleared"
+#: crates/tsukimi/src/ui/widgets/account_settings.rs:265
+msgid "Add Server…"
 msgstr ""
 
 #: crates/tsukimi/src/ui/widgets/account_settings.rs:308
-msgid "No file selected"
+msgid "Server name cannot be empty."
 msgstr ""
 
-#: crates/tsukimi/src/ui/widgets/account_settings.rs:564
-#: crates/tsukimi/src/ui/widgets/account_settings.rs:573
-#: crates/tsukimi/src/ui/widgets/account_settings.rs:607
-#: crates/tsukimi/src/ui/widgets/account_settings.rs:616
+#: crates/tsukimi/src/ui/widgets/account_settings.rs:317
+msgid "Invalid Danmaku settings"
+msgstr ""
+
+#: crates/tsukimi/src/ui/widgets/account_settings.rs:328
+msgid "A server with this name or URL already exists."
+msgstr ""
+
+#: crates/tsukimi/src/ui/widgets/account_settings.rs:364
+msgid "Failed to save Danmaku settings"
+msgstr ""
+
+#: crates/tsukimi/src/ui/widgets/account_settings.rs:398
+msgid "Cache Cleared"
+msgstr ""
+
+#: crates/tsukimi/src/ui/widgets/account_settings.rs:603
+#: crates/tsukimi/src/ui/widgets/account_settings.rs:612
+#: crates/tsukimi/src/ui/widgets/account_settings.rs:646
+#: crates/tsukimi/src/ui/widgets/account_settings.rs:655
 msgid "Descriptor cannot be empty!"
 msgstr ""
 
-#: crates/tsukimi/src/ui/widgets/account_settings.rs:578
-#: crates/tsukimi/src/ui/widgets/account_settings.rs:621
+#: crates/tsukimi/src/ui/widgets/account_settings.rs:617
+#: crates/tsukimi/src/ui/widgets/account_settings.rs:660
 msgid "Invalid regex"
 msgstr ""
 
@@ -2378,36 +2452,37 @@ msgstr ""
 msgid "Replace Image"
 msgstr ""
 
-#: crates/tsukimi/src/ui/widgets/item/hero.rs:417
-msgid "Finishes at {time}"
+#: crates/tsukimi/src/ui/widgets/item_actionbox.rs:121
+#: crates/tsukimi/src/ui/widgets/tu_item/action.rs:98
+msgid "Success"
 msgstr ""
 
-#: crates/tsukimi/src/ui/widgets/item/mod.rs:711
+#: crates/tsukimi/src/ui/widgets/item/mod.rs:716
 msgid "No episode selected"
 msgstr ""
 
-#: crates/tsukimi/src/ui/widgets/item/mod.rs:712
+#: crates/tsukimi/src/ui/widgets/item/mod.rs:717
 msgid "Select an episode"
 msgstr ""
 
-#: crates/tsukimi/src/ui/widgets/item/mod.rs:1030
+#: crates/tsukimi/src/ui/widgets/item/mod.rs:1038
 #: crates/tsukimi/src/ui/widgets/list.rs:133
 msgid "Resume"
 msgstr ""
 
-#: crates/tsukimi/src/ui/widgets/item/mod.rs:1098
+#: crates/tsukimi/src/ui/widgets/item/mod.rs:1106
 msgid "Songs"
 msgstr ""
 
-#: crates/tsukimi/src/ui/widgets/item/mod.rs:1137
+#: crates/tsukimi/src/ui/widgets/item/mod.rs:1145
 msgid "More From"
 msgstr ""
 
-#: crates/tsukimi/src/ui/widgets/item/mod.rs:1574
+#: crates/tsukimi/src/ui/widgets/item/mod.rs:1582
 msgid "Actors"
 msgstr ""
 
-#: crates/tsukimi/src/ui/widgets/item/mod.rs:1684
+#: crates/tsukimi/src/ui/widgets/item/mod.rs:1692
 msgid "No video source found"
 msgstr ""
 
@@ -2488,12 +2563,7 @@ msgid "Special"
 msgstr ""
 
 #: crates/tsukimi/src/ui/widgets/refresh_dialog.rs:94
-#: crates/tsukimi/src/ui/widgets/tu_item/action.rs:285
 msgid "Scanning..."
-msgstr ""
-
-#: crates/tsukimi/src/ui/widgets/server_action_row.rs:196
-msgid "Edit Server"
 msgstr ""
 
 #: crates/tsukimi/src/ui/widgets/server_panel.rs:118
@@ -2567,11 +2637,6 @@ msgid ""
 "The following files and folders will be deleted:"
 msgstr ""
 
-#: crates/tsukimi/src/ui/widgets/tu_item/action.rs:529
-#: crates/tsukimi/src/ui/widgets/tu_item/action.rs:589
-msgid "Item deleted"
-msgstr ""
-
 #: crates/tsukimi/src/ui/widgets/tu_item/action.rs:563
 msgid "Are you sure you wish to reset all metadata?"
 msgstr ""
@@ -2580,19 +2645,53 @@ msgstr ""
 msgid "No Inscriptions"
 msgstr ""
 
-#: crates/tsukimi/src/ui/widgets/window.rs:895
+#: crates/tsukimi/src/ui/widgets/window.rs:957
 msgid "Server Panel"
 msgstr ""
 
-#: crates/tsukimi/src/ui/widgets/window.rs:1064
+#: crates/tsukimi/src/ui/widgets/window.rs:1126
 msgid "Fatal Error"
 msgstr ""
 
-#: crates/tsukimi/src/ui/widgets/window.rs:1067
+#: crates/tsukimi/src/ui/widgets/window.rs:1129
 msgid "Copy Error & Close"
 msgstr ""
 
 #. TRANSLATORS: 'Name <email@domain.com>' or 'Name https://website.example'
-#: crates/tsukimi/src/ui/widgets/window.rs:1096
+#: crates/tsukimi/src/ui/widgets/window.rs:1158
 msgid "translator-credits"
+msgstr ""
+
+#: crates/tsukimi/src/ui/mpv/danmaku_search_dialog.rs:315
+msgid "Failed to load danmaku"
+msgstr ""
+
+#: crates/tsukimi/src/ui/mpv/danmaku_search_dialog.rs:379
+msgid "No episodes found"
+msgstr ""
+
+#: crates/tsukimi/src/ui/mpv/danmaku_search_dialog.rs:383
+msgid "Failed to load episodes"
+msgstr ""
+
+#: crates/tsukimi/src/ui/mpv/page.rs:659
+msgid "External danmaku track"
+msgstr ""
+
+#: crates/tsukimi/src/ui/mpv/page.rs:1177
+#: crates/tsukimi/src/ui/mpv/page.rs:1236
+msgid "No media source found"
+msgstr ""
+
+#: crates/tsukimi/src/ui/widgets/item/hero.rs:417
+msgid "Finishes at {time}"
+msgstr ""
+
+#: crates/tsukimi/src/ui/widgets/tu_item/action.rs:529
+#: crates/tsukimi/src/ui/widgets/tu_item/action.rs:589
+msgid "Item deleted"
+msgstr ""
+
+#: crates/tsukimi/src/ui/widgets/window.rs:686
+msgid "Failed to switch route"
 msgstr ""
