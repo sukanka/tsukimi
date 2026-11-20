@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use adw::prelude::*;
 use dandanapi_client::SearchSearchEpisodesParams;
 use gettextrs::gettext;
@@ -33,6 +35,7 @@ use crate::{
         jellyfin_client::{
             BackType,
             JELLYFIN_CLIENT,
+            Session,
         },
         structs::{
             Back,
@@ -45,7 +48,13 @@ use crate::{
     ui::{
         GlobalToast,
         models::SETTINGS,
-        provider::tu_item::TuItem,
+        provider::tu_item::{
+            TuItem,
+            item_type::{
+                EPISODE,
+                MOVIE,
+            },
+        },
         widgets::{
             check_row::CheckRow,
             item::SelectedVideoSubInfo,
@@ -61,12 +70,57 @@ use crate::{
         spawn,
         spawn_g_timeout,
         spawn_tokio,
+        spawn_tokio_blocking,
     },
 };
 
 const MIN_MOTION_TIME: i64 = 100000;
 const PREV_CHAPTER_KEY: gtk::gdk::Key = gtk::gdk::Key::Page_Down;
 const NEXT_CHAPTER_KEY: gtk::gdk::Key = gtk::gdk::Key::Page_Up;
+const MAX_EXTERNAL_DANMAKU_BYTES: usize = 16 * 1024 * 1024;
+
+async fn fetch_danmaku_track(uri: &str) -> anyhow::Result<Vec<Danmaku>> {
+    let stream = gio::File::for_uri(uri)
+        .read_future(glib::Priority::DEFAULT)
+        .await?;
+    let mut bytes = Vec::new();
+    loop {
+        let chunk = stream
+            .read_bytes_future(64 * 1024, glib::Priority::DEFAULT)
+            .await?;
+        if chunk.is_empty() {
+            break;
+        }
+        if bytes.len() + chunk.len() > MAX_EXTERNAL_DANMAKU_BYTES {
+            let _ = stream.close_future(glib::Priority::DEFAULT).await;
+            anyhow::bail!("External danmaku track exceeds the 16 MiB limit");
+        }
+        bytes.extend_from_slice(chunk.as_ref());
+    }
+    stream.close_future(glib::Priority::DEFAULT).await?;
+
+    spawn_tokio_blocking(move || -> anyhow::Result<_> {
+        let mut danmaku = parse_bilibili_xml(std::str::from_utf8(&bytes)?)?;
+        danmaku
+            .retain(|item| !item.content.is_empty() && item.start.is_finite() && item.start >= 0.0);
+        Ok(danmaku)
+    })
+    .await
+}
+
+struct ExternalDanmaku {
+    uri: String,
+    // Keep the observed URI after fallback or a manual override to deduplicate track updates.
+    preferred: bool,
+}
+
+fn danmaku_timeline(items: &[Danmaku]) -> Vec<f64> {
+    items
+        .iter()
+        .filter(|item| item.start.is_finite() && item.start >= 0.0)
+        .map(|item| item.start / 1000.0)
+        .collect()
+}
 
 #[derive(PartialEq, Eq)]
 struct PlaybackCacheKey {
@@ -82,12 +136,18 @@ struct PlaybackCacheKey {
 }
 
 impl PlaybackCacheKey {
-    fn matches_session(&self) -> bool {
-        let session = JELLYFIN_CLIENT.session();
+    fn matches_session(&self, session: &Session) -> bool {
         self.account_name == session.account.servername
             && self.user_id == session.account.user_id
             && self.endpoint.as_ref() == session.url_headers.as_ref().map(|(url, _)| url)
     }
+}
+
+#[derive(Clone)]
+pub(super) struct DanmakuRequest {
+    pub(super) generation: u64,
+    pub(super) item: TuItem,
+    pub(super) session: Arc<Session>,
 }
 
 #[derive(Clone, Copy)]
@@ -279,6 +339,7 @@ mod imp {
         pub last_nonzero_volume: Cell<f64>,
         pub danmaku_count: Cell<usize>,
         pub danmaku_generation: Cell<u64>,
+        pub(super) external_danmaku: RefCell<Option<ExternalDanmaku>>,
         // A parked file is still loaded, but its generation is no longer current.
         pub file_loaded: Cell<bool>,
         pub(super) playback_key: RefCell<Option<PlaybackCacheKey>>,
@@ -483,18 +544,137 @@ impl MPVPage {
         Object::new()
     }
 
-    fn next_danmaku_generation(&self) -> u64 {
+    pub(super) fn next_danmaku_generation(&self) -> u64 {
         let generation = self.imp().danmaku_generation.get().wrapping_add(1);
         self.imp().danmaku_generation.set(generation);
         generation
     }
 
-    fn is_current_danmaku_request(&self, generation: u64, item_id: &str) -> bool {
-        self.imp().danmaku_generation.get() == generation
-            && self
-                .current_video()
-                .as_ref()
-                .is_some_and(|item| item.id() == item_id)
+    pub(super) fn danmaku_request(&self) -> Option<DanmakuRequest> {
+        let imp = self.imp();
+        let item = self.current_video()?;
+        let session = JELLYFIN_CLIENT.session.load_full();
+        imp.playback_key
+            .borrow()
+            .as_ref()
+            .is_some_and(|key| key.matches_session(&session))
+            .then(|| DanmakuRequest {
+                generation: imp.danmaku_generation.get(),
+                item,
+                session,
+            })
+    }
+
+    pub(super) fn is_current_danmaku_request(&self, request: &DanmakuRequest) -> bool {
+        self.imp().danmaku_generation.get() == request.generation
+            && self.current_video().as_ref() == Some(&request.item)
+            && Arc::ptr_eq(&request.session, &JELLYFIN_CLIENT.session())
+    }
+
+    pub(super) fn external_danmaku_source(&self) -> Option<String> {
+        self.imp()
+            .external_danmaku
+            .borrow()
+            .as_ref()
+            .filter(|track| track.preferred)
+            .map(|track| track.uri.clone())
+    }
+
+    fn load_external_danmaku_track(&self, track: Option<DanmakuTrack>) {
+        let imp = self.imp();
+        let uri = track.map(|track| track.external_url);
+        if imp
+            .external_danmaku
+            .borrow()
+            .as_ref()
+            .map(|track| track.uri.as_str())
+            == uri.as_deref()
+        {
+            return;
+        }
+
+        let removed = uri.is_none();
+        let previous = imp.external_danmaku.replace(uri.map(|uri| ExternalDanmaku {
+            uri,
+            preferred: true,
+        }));
+        if removed && previous.is_some_and(|track| !track.preferred) {
+            return;
+        }
+        self.refresh_danmaku_source(imp.danmaku_popover_content.enabled());
+    }
+
+    pub(super) fn on_danmaku_source_changed(&self) {
+        if self.external_danmaku_source().is_some() && self.has_danmaku() {
+            // Keep the loaded XML track while invalidating pending online requests.
+            self.next_danmaku_generation();
+        } else if self.current_video().is_some() {
+            self.refresh_danmaku_source(self.imp().danmaku_popover_content.enabled());
+        } else {
+            self.next_danmaku_generation();
+            self.clear_danmaku(DanmakuPopoverStatus::Idle);
+        }
+    }
+
+    fn refresh_danmaku_source(&self, enabled: bool) {
+        let Some(mut request) = self.danmaku_request() else {
+            return;
+        };
+        request.generation = self.next_danmaku_generation();
+        let status = if let Some(uri) = self.external_danmaku_source() {
+            if enabled {
+                self.load_external_danmaku(uri, request);
+                return;
+            }
+            DanmakuPopoverStatus::Idle
+        } else if let Some(client) = DanmakuClient::instance() {
+            if enabled {
+                self.auto_search_danmaku(client, request);
+                return;
+            }
+            DanmakuPopoverStatus::Idle
+        } else {
+            DanmakuPopoverStatus::SecretNotExist
+        };
+        self.clear_danmaku(status);
+    }
+
+    fn load_external_danmaku(&self, uri: String, request: DanmakuRequest) {
+        self.clear_danmaku(DanmakuPopoverStatus::Loading);
+        spawn(glib::clone!(
+            #[weak(rename_to = obj)]
+            self,
+            async move {
+                if !obj.is_current_danmaku_request(&request) {
+                    return;
+                }
+                let result = fetch_danmaku_track(&uri).await;
+                if !obj.is_current_danmaku_request(&request) {
+                    return;
+                }
+                match result {
+                    Ok(danmaku) if !danmaku.is_empty() => {
+                        let status = DanmakuPopoverStatus::ExternalLoaded(
+                            danmaku.len(),
+                            gettext("External danmaku track"),
+                        );
+                        obj.apply_danmaku(danmaku, status);
+                    }
+                    _ => {
+                        tracing::warn!("External danmaku track failed to load or was empty");
+                        obj.fallback_from_external_danmaku();
+                    }
+                }
+            }
+        ));
+    }
+
+    fn fallback_from_external_danmaku(&self) {
+        let imp = self.imp();
+        if let Some(track) = imp.external_danmaku.borrow_mut().as_mut() {
+            track.preferred = false;
+        }
+        self.refresh_danmaku_source(imp.danmaku_popover_content.enabled());
     }
 
     fn danmaku_search_title(item: &TuItem) -> String {
@@ -504,22 +684,26 @@ impl MPVPage {
             .unwrap_or_else(|| item.name())
     }
 
-    fn auto_search_danmaku(&self, client: DanmakuClient, item: &TuItem) {
-        let generation = self.next_danmaku_generation();
-        let item_id = item.id();
-        if let Some(cached) = DanmakuCacheMap::load().cached_danmaku(item) {
+    fn auto_search_danmaku(&self, client: DanmakuClient, request: DanmakuRequest) {
+        let item = &request.item;
+        if let Some(cached) =
+            DanmakuCacheMap::load().cached_danmaku(item, &request.session, &client)
+        {
             self.clear_danmaku(DanmakuPopoverStatus::Loading);
             spawn_g_timeout(glib::clone!(
                 #[weak(rename_to = obj)]
                 self,
                 async move {
-                    if !obj.is_current_danmaku_request(generation, &item_id)
-                        || !obj.imp().danmaku_popover_content.enabled()
-                    {
+                    if !obj.imp().danmaku_popover_content.enabled() {
                         return;
                     }
                     if let Err(error) = obj
-                        .apply_manual_danmaku(client, cached.episode_id, cached.item_name)
+                        .apply_manual_danmaku(
+                            &request,
+                            &client,
+                            cached.episode_id,
+                            cached.item_name,
+                        )
                         .await
                     {
                         tracing::warn!("Failed to apply cached danmaku: {error}");
@@ -529,7 +713,14 @@ impl MPVPage {
             return;
         }
 
-        let is_episode = item.season_name().is_some() || item.series_name().is_some();
+        let (tmdb_item_id, is_episode) = match item.item_type().as_str() {
+            MOVIE => (Some(item.id()), false),
+            EPISODE => (item.series_id().filter(|id| !id.is_empty()), true),
+            _ => (
+                None,
+                item.season_name().is_some() || item.series_name().is_some(),
+            ),
+        };
         let anime = Self::danmaku_search_title(item);
         let episode = is_episode
             .then(|| item.index_number())
@@ -549,15 +740,54 @@ impl MPVPage {
             #[weak(rename_to = obj)]
             self,
             async move {
-                if !obj.is_current_danmaku_request(generation, &item_id) {
+                if !obj.is_current_danmaku_request(&request) {
                     return;
                 }
 
-                let search_client = client.clone();
-                let search_result =
-                    spawn_tokio(async move { search_client.search_episode(params).await }).await;
+                let mut search_result = Ok(None);
+                if let Some(tmdb_item_id) = tmdb_item_id {
+                    let tmdb_id = spawn_tokio(async move {
+                        JELLYFIN_CLIENT
+                            .get_item_info(&tmdb_item_id)
+                            .await
+                            .ok()?
+                            .provider_ids?
+                            .tmdb?
+                            .trim()
+                            .parse::<i32>()
+                            .ok()
+                            .filter(|&id| id > 0)
+                    })
+                    .await;
+                    if !obj.is_current_danmaku_request(&request) {
+                        return;
+                    }
 
-                if !obj.is_current_danmaku_request(generation, &item_id) {
+                    if let Some(tmdb_id) = tmdb_id {
+                        let tmdb_params = SearchSearchEpisodesParams {
+                            anime: None,
+                            tmdb_id: Some(tmdb_id),
+                            ..params.clone()
+                        };
+                        let search_client = client.clone();
+                        search_result =
+                            spawn_tokio(
+                                async move { search_client.search_episode(tmdb_params).await },
+                            )
+                            .await;
+                        if !obj.is_current_danmaku_request(&request) {
+                            return;
+                        }
+                    }
+                }
+
+                if !matches!(search_result, Ok(Some(_))) {
+                    let search_client = client.clone();
+                    search_result =
+                        spawn_tokio(async move { search_client.search_episode(params).await })
+                            .await;
+                }
+                if !obj.is_current_danmaku_request(&request) {
                     return;
                 }
 
@@ -578,16 +808,18 @@ impl MPVPage {
                     .danmaku_popover_content
                     .set_status(DanmakuPopoverStatus::Loading);
 
+                let source = client.source().name.clone();
                 let comments_result =
                     spawn_tokio(async move { client.get_comments(episode_id).await }).await;
 
-                if !obj.is_current_danmaku_request(generation, &item_id) {
+                if !obj.is_current_danmaku_request(&request) {
                     return;
                 }
 
                 match comments_result {
                     Ok(Some(danmaku)) if !danmaku.is_empty() => {
-                        obj.apply_danmaku(danmaku, item_name, false)
+                        let status = DanmakuPopoverStatus::Loaded(danmaku.len(), item_name, source);
+                        obj.apply_danmaku(danmaku, status);
                     }
                     Ok(_) => {
                         obj.clear_danmaku(DanmakuPopoverStatus::NoMatching);
@@ -619,51 +851,60 @@ impl MPVPage {
         }
     }
 
-    fn apply_danmaku(&self, danmaku: Vec<Danmaku>, item_name: String, manual: bool) {
+    fn apply_danmaku(&self, danmaku: Vec<Danmaku>, status: DanmakuPopoverStatus) {
         let imp = self.imp();
-        let count = danmaku.len();
+        imp.danmaku_count.set(danmaku.len());
+        imp.video_scale
+            .set_danmaku_timeline(danmaku_timeline(&danmaku));
         imp.danmakw.load_danmaku(danmaku);
-        imp.danmaku_count.set(count);
-        let status = if manual {
-            DanmakuPopoverStatus::ManualLoaded(count, item_name)
-        } else {
-            DanmakuPopoverStatus::Loaded(count, item_name)
-        };
         imp.danmaku_popover_content.set_status(status);
         self.update_danmaku_rendering(imp.danmaku_popover_content.enabled());
     }
 
-    pub async fn apply_manual_danmaku(
-        &self, client: DanmakuClient, episode_id: i64, item_name: String,
+    pub(super) async fn apply_manual_danmaku(
+        &self, request: &DanmakuRequest, client: &DanmakuClient, episode_id: i64, item_name: String,
     ) -> anyhow::Result<bool> {
-        let Some(current_item) = self.current_video() else {
-            anyhow::bail!("No video is currently playing");
-        };
-        let item_id = current_item.id();
-        let generation = self.next_danmaku_generation();
-        self.clear_danmaku(DanmakuPopoverStatus::Loading);
+        if !self.is_current_danmaku_request(request) {
+            return Ok(false);
+        }
+        let external_source = self.external_danmaku_source();
+        let keep_external = self.has_danmaku() && external_source.is_some();
+        if !keep_external {
+            self.clear_danmaku(DanmakuPopoverStatus::Loading);
+        }
 
+        let load_client = client.clone();
         let comments_result =
-            spawn_tokio(async move { client.get_comments(episode_id).await }).await;
+            spawn_tokio(async move { load_client.get_comments(episode_id).await }).await;
 
-        if !self.is_current_danmaku_request(generation, &item_id) {
-            anyhow::bail!("The current video changed while loading danmaku");
+        if !self.is_current_danmaku_request(request) {
+            return Ok(false);
         }
 
-        match comments_result {
+        let (status, result) = match comments_result {
             Ok(Some(danmaku)) if !danmaku.is_empty() => {
-                self.apply_danmaku(danmaku, item_name, true);
-                Ok(true)
+                if let Some(track) = self.imp().external_danmaku.borrow_mut().as_mut() {
+                    track.preferred = false;
+                }
+                let status = DanmakuPopoverStatus::ManualLoaded(
+                    danmaku.len(),
+                    item_name,
+                    client.source().name.clone(),
+                );
+                self.apply_danmaku(danmaku, status);
+                return Ok(true);
             }
-            Ok(_) => {
-                self.clear_danmaku(DanmakuPopoverStatus::NoMatching);
-                Ok(false)
-            }
-            Err(error) => {
-                self.clear_danmaku(DanmakuPopoverStatus::Unavailable);
-                Err(error)
+            Ok(_) => (DanmakuPopoverStatus::NoMatching, Ok(false)),
+            Err(error) => (DanmakuPopoverStatus::Unavailable, Err(error)),
+        };
+        if !keep_external {
+            if let Some(uri) = external_source {
+                self.load_external_danmaku(uri, request.clone());
+            } else {
+                self.clear_danmaku(status);
             }
         }
+        result
     }
 
     fn clear_danmaku(&self, status: DanmakuPopoverStatus) {
@@ -671,6 +912,7 @@ impl MPVPage {
         imp.danmaku_count.set(0);
         imp.danmakw.clear_danmaku();
         imp.danmakw.stop_rendering();
+        imp.video_scale.set_danmaku_timeline(Vec::new());
         imp.danmaku_popover_content.set_status(status);
     }
 
@@ -693,11 +935,7 @@ impl MPVPage {
 
     pub fn on_danmaku_switch_state_set(&self, state: bool) {
         if state && !self.has_danmaku() {
-            if let Some(item) = self.current_video()
-                && let Some(client) = DanmakuClient::instance()
-            {
-                self.auto_search_danmaku(client, &item);
-            }
+            self.refresh_danmaku_source(true);
             return;
         }
 
@@ -730,7 +968,7 @@ impl MPVPage {
                 .playback_key
                 .borrow()
                 .as_ref()
-                .is_some_and(PlaybackCacheKey::matches_session)
+                .is_some_and(|key| key.matches_session(&JELLYFIN_CLIENT.session()))
     }
 
     fn has_current_mpv_load(&self) -> bool {
@@ -768,6 +1006,7 @@ impl MPVPage {
         imp.media_source_fallback.take();
         imp.trickplay.reset(&imp.video_scale);
         imp.video_scale.hide_preview();
+        imp.external_danmaku.take();
         self.remove_timeout();
         self.next_danmaku_generation();
         self.clear_danmaku(DanmakuPopoverStatus::Idle);
@@ -844,6 +1083,9 @@ impl MPVPage {
         let generation = self.next_play_generation();
         imp.playback_key.replace(Some(key));
         imp.file_loaded.set(resume_cached);
+        if !resume_cached {
+            imp.external_danmaku.take();
+        }
 
         let track_list_changed = self.mpris_track_list_changed(&episode_list);
 
@@ -858,16 +1100,8 @@ impl MPVPage {
             }
         }
         self.notify_track_changed();
-        if !resume_cached || !self.has_danmaku() {
-            if let Some(client) = DanmakuClient::instance() {
-                if SETTINGS.mpv_danmaku_enabled() {
-                    self.auto_search_danmaku(client, &item);
-                } else {
-                    self.clear_danmaku(DanmakuPopoverStatus::Idle);
-                }
-            } else {
-                self.clear_danmaku(DanmakuPopoverStatus::SecretNotExist);
-            }
+        if !resume_cached || !self.has_danmaku() || self.external_danmaku_source().is_none() {
+            self.refresh_danmaku_source(SETTINGS.mpv_danmaku_enabled());
         }
         self.load_skippable_segments(id.clone(), generation);
 
@@ -1313,7 +1547,8 @@ impl MPVPage {
                         ListenEvent::FileLoaded => {
                             obj.on_file_loaded();
                         }
-                        ListenEvent::TrackList(value) => {
+                        ListenEvent::TrackList(mut value) => {
+                            obj.load_external_danmaku_track(value.danmaku_track.take());
                             obj.set_audio_and_video_tracks_dropdown(value).await;
                         }
                         ListenEvent::DemuxerCacheTime(value) => {
@@ -1352,6 +1587,7 @@ impl MPVPage {
         let duration = format_duration(value as i64);
         let width_chars = duration.chars().count() as i32;
         imp.video_scale.set_range(0.0, value);
+        imp.video_scale.refresh_danmaku_distribution();
         imp.progress_time_label.set_width_chars(width_chars);
         imp.duration_label.set_width_chars(width_chars);
         imp.duration_label.set_text(&duration);
@@ -1511,6 +1747,7 @@ impl MPVPage {
         if self.request_is_current(generation) {
             return Some(generation);
         }
+        imp.external_danmaku.take();
         if let Some(url) = imp.pending_url.take()
             && self.request_is_current(imp.play_generation.get())
         {
@@ -1523,6 +1760,9 @@ impl MPVPage {
         let Some(generation) = self.finish_mpv_load() else {
             return;
         };
+        self.imp().external_danmaku.take();
+        self.next_danmaku_generation();
+        self.clear_danmaku(DanmakuPopoverStatus::Idle);
         self.remove_timeout();
         self.update_seeking(false, 0.0);
         self.update_danmaku_rendering(false);
@@ -1557,6 +1797,7 @@ impl MPVPage {
             && let Some(fallback) = self.imp().media_source_fallback.take()
         {
             tracing::info!("Direct media path failed; retrying through the media server");
+            self.load_external_danmaku_track(None);
             match fallback {
                 MediaSourceFallback::DirectPlay(url) => self.load_mpv_file(url),
                 MediaSourceFallback::PlaybackInfo => {
@@ -1826,6 +2067,7 @@ impl MPVPage {
         } else {
             imp.trickplay.reset(&imp.video_scale);
             imp.back.take();
+            imp.external_danmaku.take();
             self.clear_danmaku(DanmakuPopoverStatus::Idle);
             self.cancel_mpv_load();
         }
