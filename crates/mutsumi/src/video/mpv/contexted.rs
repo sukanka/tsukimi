@@ -1,7 +1,4 @@
-use super::platform::{
-    epoxy_library,
-    prepare_load,
-};
+use super::platform::epoxy_library;
 
 //This struct is actually noting, so it can be safely sent across threads without synchronization.
 #[derive(Clone, Copy)]
@@ -106,8 +103,6 @@ impl ContextedMPV {
     }
 
     pub fn load_video(&self, url: &str) {
-        prepare_load();
-
         self.mpv.command("loadfile", &[url, "replace"]);
     }
 
@@ -117,8 +112,6 @@ impl ContextedMPV {
             self.mpv.command("stop", &[]);
             return;
         }
-
-        prepare_load();
 
         let mut iter = urls.iter();
         if let Some(first) = iter.next() {
@@ -130,7 +123,6 @@ impl ContextedMPV {
     }
 
     pub fn set_playlist_pos(&self, pos: i64) {
-        prepare_load();
         self.mpv.set_property("playlist-pos", pos);
     }
 
@@ -151,7 +143,6 @@ impl ContextedMPV {
     }
 
     pub fn playlist_add(&self, url: &str, index: i64) {
-        prepare_load();
         self.mpv
             .command("loadfile", &[url, "insert-at", &index.to_string()]);
     }

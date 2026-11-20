@@ -245,9 +245,22 @@ impl MpvActor {
                 match msg {
                     MpvMessage::Command { cmd, args } => {
                         let args_ref: Vec<&str> = args.iter().map(String::as_str).collect();
+                        if cmd == "loadfile" && args_ref.get(1).copied() == Some("replace") {
+                            platform::prepare_load();
+                        }
                         let _ = mpv.command(&cmd, &args_ref);
                     }
                     MpvMessage::SetProperty { property, value } => {
+                        if property == "playlist-pos"
+                            && let MpvValue::I64(pos) = &value
+                            && *pos >= 0
+                            && mpv
+                                .get_property::<i64>("playlist-count")
+                                .is_ok_and(|count| *pos < count)
+                            && mpv.get_property::<i64>("playlist-pos").ok() != Some(*pos)
+                        {
+                            platform::prepare_load();
+                        }
                         let _ = value.set_on(&mpv, &property);
                     }
                     MpvMessage::GetProperty {
