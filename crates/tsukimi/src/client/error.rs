@@ -1,5 +1,17 @@
 use gettextrs::gettext;
+use reqwest::StatusCode;
 use tracing::warn;
+
+#[derive(Debug)]
+pub struct StatusError(pub StatusCode);
+
+impl std::fmt::Display for StatusError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+
+impl std::error::Error for StatusError {}
 
 pub trait UserFacingError {
     fn to_user_facing(&self) -> String;

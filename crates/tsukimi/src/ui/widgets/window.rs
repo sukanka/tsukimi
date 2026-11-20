@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use adw::prelude::*;
 use gettextrs::gettext;
 use gtk::{
@@ -126,6 +128,10 @@ mod imp {
 
         #[template_child]
         pub avatar: TemplateChild<adw::Avatar>,
+        #[template_child]
+        pub route_switch_button: TemplateChild<gtk::MenuButton>,
+        pub route_menu: gtk::gio::Menu,
+        pub route_action: OnceCell<gtk::gio::SimpleAction>,
 
         pub last_content_list_selection: Cell<Option<i32>>,
 
@@ -199,6 +205,7 @@ mod imp {
                 .set_player(Some(&self.mpvnav.imp().video.get()));
 
             let obj = self.obj();
+            obj.setup_route_action();
             self.hero_stage.bind_navigation_view(&self.mainview);
 
             let player_content_inset_provider = gtk::CssProvider::new();
@@ -289,6 +296,7 @@ use super::{
 use crate::{
     client::{
         Account,
+        error::UserFacingError,
         jellyfin_client::JELLYFIN_CLIENT,
     },
     ui::{
@@ -449,6 +457,7 @@ impl Window {
                 let account = obj
                     .downcast_ref::<AccountItem>()
                     .expect("accounts_store must contain AccountItem");
+                let data = account.account();
                 let check = gtk::Image::builder()
                     .icon_name("object-select-symbolic")
                     .valign(gtk::Align::Center)
@@ -466,8 +475,8 @@ impl Window {
                 });
 
                 adw::SidebarItem::builder()
-                    .title(account.servername())
-                    .subtitle(account.username())
+                    .title(data.servername)
+                    .subtitle(data.username)
                     .icon_name(account.icon_name())
                     .suffix(&suffix)
                     .build()
@@ -482,7 +491,7 @@ impl Window {
         let store_items: Vec<AccountItem> = accounts
             .iter()
             .map(|account| {
-                let item = AccountItem::from_simple(account);
+                let item = AccountItem::from_simple(account.clone());
                 item.set_is_active(
                     !active_account.user_id.is_empty() && *account == active_account,
                 );
@@ -494,6 +503,7 @@ impl Window {
             .splice(0, imp.accounts_store.0.n_items(), &store_items);
 
         imp.serversbox.remove_all();
+        self.account_setup();
         if accounts.is_empty() {
             imp.login_stack.set_visible_child_name("no-server");
             return;
@@ -567,6 +577,7 @@ impl Window {
         let generation = self.imp().reset_generation.get().wrapping_add(1);
         self.imp().reset_generation.set(generation);
 
+        self.account_setup();
         self.mainpage();
         self.imp().selectlist.set_selected(0);
 
@@ -574,7 +585,6 @@ impl Window {
             #[weak(rename_to = obj)]
             self,
             async move {
-                obj.account_setup().await;
                 obj.remove_all();
 
                 // Yield one frame so the window transition and old-page teardown paint
@@ -621,11 +631,99 @@ impl Window {
         self.imp().spinner_revealer.reveal(reveal);
     }
 
-    pub async fn account_setup(&self) {
+    fn account_setup(&self) {
         let imp = self.imp();
-        let s = JELLYFIN_CLIENT.session();
-        imp.namerow.set_title(&s.account.username);
-        imp.namerow.set_subtitle(&s.account.servername);
+        let session = JELLYFIN_CLIENT.session();
+        let account = &session.account;
+        imp.namerow.set_title(&account.username);
+        imp.namerow.set_subtitle(&account.servername);
+
+        let has_routes = !account.routes.is_empty() && SETTINGS.accounts().contains(account);
+        imp.route_switch_button.set_visible(has_routes);
+        imp.route_menu.remove_all();
+        if has_routes {
+            let routes = std::iter::once((-1, account.main_route_name())).chain(
+                account
+                    .routes
+                    .iter()
+                    .enumerate()
+                    .map(|(index, route)| (index as i32, route.name.as_str())),
+            );
+            for (index, name) in routes {
+                let item = gio::MenuItem::new(Some(name), None);
+                item.set_action_and_target_value(
+                    Some("win.switch-route"),
+                    Some(&index.to_variant()),
+                );
+                imp.route_menu.append_item(&item);
+            }
+            let selected = account.active_route.map_or(-1, |index| index as i32);
+            imp.route_action
+                .get()
+                .unwrap()
+                .set_state(&selected.to_variant());
+        }
+    }
+
+    fn setup_route_action(&self) {
+        let imp = self.imp();
+        let action = gio::SimpleAction::new_stateful(
+            "switch-route",
+            Some(glib::VariantTy::INT32),
+            &(-1_i32).to_variant(),
+        );
+        action.connect_activate(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |action, value| {
+                let index = value.and_then(|value| value.get::<i32>()).unwrap();
+                let action = action.clone();
+                action.set_enabled(false);
+                spawn(async move {
+                    if let Err(error) = window.switch_route(index).await {
+                        window.toast(format!(
+                            "{}: {}",
+                            gettext("Failed to switch route"),
+                            error.to_user_facing()
+                        ));
+                    }
+                    action.set_enabled(true);
+                });
+            }
+        ));
+        self.add_action(&action);
+        imp.route_action.set(action).unwrap();
+        imp.route_switch_button
+            .set_menu_model(Some(&imp.route_menu));
+    }
+
+    pub fn bind_route_switcher(&self, button: &gtk::MenuButton) {
+        let imp = self.imp();
+        button.set_menu_model(Some(&imp.route_menu));
+        imp.route_switch_button
+            .bind_property("visible", button, "visible")
+            .sync_create()
+            .build();
+    }
+
+    async fn switch_route(&self, index: i32) -> anyhow::Result<()> {
+        let current = JELLYFIN_CLIENT.session.load_full();
+        let selected = usize::try_from(index).ok();
+        if current.account.active_route == selected
+            || selected.is_some_and(|index| index >= current.account.routes.len())
+        {
+            return Ok(());
+        }
+        let mut account = current.account.clone();
+        account.active_route = selected;
+        let (candidate, user) =
+            spawn_tokio(async move { JELLYFIN_CLIENT.validate_account(account).await }).await?;
+        if Arc::ptr_eq(&current, &JELLYFIN_CLIENT.session()) {
+            SETTINGS.edit_account(&current.account, &candidate.account)?;
+            JELLYFIN_CLIENT.install_session(Arc::new(candidate), user.policy.is_administrator);
+            self.reload_servers();
+        }
+        Ok(())
     }
 
     pub fn account_settings(&self) {

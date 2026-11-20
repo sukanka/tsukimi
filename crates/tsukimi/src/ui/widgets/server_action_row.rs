@@ -10,11 +10,14 @@ use gtk::{
 };
 
 use super::{
-    account_add::imp::ActionType,
+    account_add::AccountWindow,
     window::Window,
 };
 use crate::{
-    client::Account,
+    client::{
+        Account,
+        jellyfin_client::JELLYFIN_CLIENT,
+    },
     ui::{
         models::SETTINGS,
         provider::account_item::AccountItem,
@@ -70,8 +73,9 @@ mod imp {
             self.parent_constructed();
             let obj = self.obj();
             let item = obj.item();
-            self.title_label.set_text(&item.servername());
-            self.subtitle_label.set_text(&item.username());
+            let account = item.account();
+            self.title_label.set_text(&account.servername);
+            self.subtitle_label.set_text(&account.username);
             self.server_image.set_icon_name(Some(item.icon_name()));
             self.drag_handle.set_cursor_from_name(Some("grab"));
         }
@@ -151,7 +155,7 @@ glib::wrapper! {
 impl ServerActionRow {
     pub fn new(account: Account) -> Self {
         glib::Object::builder()
-            .property("item", AccountItem::from_simple(&account))
+            .property("item", AccountItem::from_simple(account))
             .build()
     }
 
@@ -188,45 +192,19 @@ impl ServerActionRow {
 
     #[template_callback]
     fn on_edit_clicked(&self) {
-        let account = self.item().account();
-        let account_window = crate::ui::widgets::account_add::AccountWindow::new();
-        account_window
-            .imp()
-            .nav
-            .set_title(&gettextrs::gettext("Edit Server"));
-        account_window.set_action_type(ActionType::Edit);
-        account_window
-            .imp()
-            .old_account
-            .replace(Some(account.to_owned()));
-        account_window
-            .imp()
-            .username_entry
-            .set_text(&account.username);
-        account_window
-            .imp()
-            .password_entry
-            .set_text(&account.password);
-        account_window
-            .imp()
-            .servername_entry
-            .set_text(&account.servername);
-        if let Ok(url) = account.url() {
-            account_window.imp().server_entry.set_text(url.as_str());
-        }
-        account_window
-            .imp()
-            .server_type
-            .set_selected(account.server_type.unwrap_or_default().index());
-        account_window.present(self.root().as_ref());
+        AccountWindow::for_edit(self.item().account()).present(self.root().as_ref());
     }
 
     #[template_callback]
     fn on_delete_clicked(&self) {
         let account = self.item().account();
+        let is_active = JELLYFIN_CLIENT.session().account.servername == account.servername;
         SETTINGS
             .remove_account(account)
             .expect("Failed to remove server");
+        if is_active {
+            JELLYFIN_CLIENT.clear_session();
+        }
         if let Some(window) = self.root().and_downcast::<Window>() {
             window.reload_servers();
         }

@@ -209,6 +209,8 @@ pub(crate) mod imp {
         #[template_child]
         pub actionbox: TemplateChild<ItemActionsBox>,
         #[template_child]
+        pub route_switch_button: TemplateChild<gtk::MenuButton>,
+        #[template_child]
         pub sections: TemplateChild<ItemSections>,
 
         #[property(get, set, construct_only)]
@@ -486,6 +488,9 @@ impl ItemPage {
         let type_ = item.item_type();
         let backdrop_source = select_backdrop_picture_source(&item);
         let imp = self.imp();
+        if let Some(window) = self.root().and_downcast::<Window>() {
+            window.bind_route_switcher(&imp.route_switch_button);
+        }
 
         match mode {
             ItemViewMode::Series => {
