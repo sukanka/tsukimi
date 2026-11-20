@@ -29,12 +29,6 @@ pub(crate) fn default_hwdec() -> &'static str {
 pub(crate) fn configure_vo(mpv: &libmpv2::MpvInitializer) -> libmpv2::Result<()> {
     mpv.set_option("vo", "gpu-next")?;
 
-    if crate::gdk_hdr_enabled() {
-        mpv.set_option("target-colorspace-hint", "no")?;
-        mpv.set_option("target-prim", "bt.2020")?;
-        mpv.set_option("target-trc", "pq")?;
-    }
-
     Ok(())
 }
 

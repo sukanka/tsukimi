@@ -64,6 +64,8 @@ url = "2.5.8"
 uuid = "1.23"
 webpki-root-certs = "1.0"
 windows = "0.62"
+wayland-client = "0.31"
+wayland-protocols = "0.32"
 wl-proxy = "0.1"
 xxhash-rust = "0.8.15"
 

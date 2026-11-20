@@ -102,10 +102,15 @@ impl Args {
         }
     }
 
-    pub fn init_rec2100_pq() {
-        if crate::ui::SETTINGS.rec2100_pq_enabled() {
+    pub fn init_color_management() {
+        if crate::ui::SETTINGS.force_gtk_hdr() {
             mutsumi::enable_gdk_hdr();
-            info!("Rec. 2100 enabled");
+            info!("GTK HDR renderer forced");
+        } else {
+            #[cfg(target_os = "linux")]
+            unsafe {
+                mutsumi::enable_color_management();
+            }
         }
     }
 

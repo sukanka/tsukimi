@@ -1,6 +1,10 @@
 mod actor;
 mod area;
+#[cfg(target_os = "linux")]
+mod color;
 mod contexted;
+#[cfg(target_os = "linux")]
+pub(crate) mod host_color;
 mod logging;
 #[cfg(target_os = "linux")]
 mod paintable;

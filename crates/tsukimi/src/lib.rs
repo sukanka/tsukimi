@@ -41,8 +41,8 @@ pub fn run() -> gtk::glib::ExitCode {
 
     platform::init_i18n();
 
+    Args::init_color_management();
     adw::init().expect("Failed to initialize Adwaita");
-    Args::init_rec2100_pq();
     mutsumi::init();
 
     platform::register_gio_resources();
