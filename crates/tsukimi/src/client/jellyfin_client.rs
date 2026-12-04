@@ -55,7 +55,10 @@ use uuid::Uuid;
 use super::{
     Account,
     ReqClient,
-    error::UserFacingError,
+    error::{
+        StatusError,
+        UserFacingError,
+    },
     picture_source::PictureSource,
     structs::{
         ActivityLogs,
@@ -213,6 +216,12 @@ fn generate_hash(s: &str) -> String {
     format!("{:x}", hasher.finish())
 }
 
+fn is_unauthorized(error: &anyhow::Error) -> bool {
+    error
+        .downcast_ref::<StatusError>()
+        .is_some_and(|error| error.0 == reqwest::StatusCode::UNAUTHORIZED)
+}
+
 impl Default for JellyfinClient {
     fn default() -> Self {
         Self {
@@ -264,16 +273,15 @@ impl JellyfinClient {
         crate::ui::provider::set_admin(is_admin);
     }
 
+    pub fn clear_session(&self) {
+        self.install_session(Arc::new(Session::empty()), false);
+    }
+
     pub async fn validate_account(&self, mut account: Account) -> Result<(Session, User)> {
         let server_type = account.server_type.unwrap_or_default();
         let url = build_base_url(account.url()?, server_type)?;
         let login_user = if account.access_token.is_empty() {
-            let login = self
-                .login(&url, server_type, &account.username, &account.password)
-                .await?;
-            account.user_id.clone_from(&login.user.id);
-            account.access_token = login.access_token;
-            Some(login.user)
+            Some(self.authenticate(&url, server_type, &mut account).await?)
         } else {
             None
         };
@@ -284,12 +292,33 @@ impl JellyfinClient {
                 .server_name;
         }
 
-        let session = Session::new(account, url)?;
+        let session = Session::new(account, url.clone())?;
         let user = match login_user {
             Some(user) => user,
-            None => self.get_user_for(&session).await?,
+            None => match self.get_user_for(&session).await {
+                Ok(user) => user,
+                // The token may have been issued by a previous server (e.g.
+                // after a migration) or revoked; try the saved credentials.
+                Err(error) if is_unauthorized(&error) => {
+                    let mut account = session.account;
+                    let user = self.authenticate(&url, server_type, &mut account).await?;
+                    return Ok((Session::new(account, url)?, user));
+                }
+                Err(error) => return Err(error),
+            },
         };
         Ok((session, user))
+    }
+
+    async fn authenticate(
+        &self, url: &Url, server_type: ServerType, account: &mut Account,
+    ) -> Result<User> {
+        let login = self
+            .login(url, server_type, &account.username, &account.password)
+            .await?;
+        account.user_id.clone_from(&login.user.id);
+        account.access_token = login.access_token;
+        Ok(login.user)
     }
 
     pub async fn request<T>(&self, path: &str, params: &[(&str, &str)]) -> Result<T>
@@ -310,7 +339,7 @@ impl JellyfinClient {
                 let Some(status) = e.status() else {
                     bail!("Failed to get status");
                 };
-                bail!("{}", status);
+                return Err(StatusError(status).into());
             }
         };
 
@@ -1637,6 +1666,15 @@ mod tests {
         account::ServerType,
         error::UserFacingError,
     };
+
+    #[test]
+    fn unauthorized_status_is_detected() {
+        let error = anyhow::Error::new(StatusError(reqwest::StatusCode::UNAUTHORIZED));
+        assert!(is_unauthorized(&error));
+
+        let error = anyhow::Error::new(StatusError(reqwest::StatusCode::NOT_FOUND));
+        assert!(!is_unauthorized(&error));
+    }
 
     #[tokio::test]
     async fn search() {

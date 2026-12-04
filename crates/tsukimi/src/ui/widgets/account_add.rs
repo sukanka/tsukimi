@@ -173,10 +173,13 @@ impl AccountWindow {
         let result = Self::save(old_account.as_ref(), draft).await;
         self.action_set_enabled("account.add", true);
         imp.stack.set_visible_child_name("entry");
-        if let Err(error) = result {
-            imp.stack.toast(error.to_user_facing());
-            return;
-        }
+        let activated = match result {
+            Ok(activated) => activated,
+            Err(error) => {
+                imp.stack.toast(error.to_user_facing());
+                return;
+            }
+        };
 
         self.close();
         window.toast(if old_account.is_some() {
@@ -186,6 +189,9 @@ impl AccountWindow {
         });
         window.set_servers().await;
         window.set_nav_servers();
+        if activated {
+            window.reset();
+        }
     }
 
     fn draft(&self, old_account: Option<&Account>) -> Result<Account> {
@@ -236,7 +242,13 @@ impl AccountWindow {
             && old.server_type.unwrap_or_default() == server_type
         {
             account.server_type = old.server_type;
-            if account.username == old.username && account.password == old.password {
+            // A token is only valid for the server that issued it, so it must
+            // not be carried over when the endpoint (server, port, path or
+            // active route) changed.
+            if account.username == old.username
+                && account.password == old.password
+                && account.same_endpoint(old)
+            {
                 account.user_id.clone_from(&old.user_id);
                 account.access_token.clone_from(&old.access_token);
             }
@@ -244,15 +256,15 @@ impl AccountWindow {
         Ok(account)
     }
 
-    async fn save(old_account: Option<&Account>, draft: Account) -> Result<()> {
+    async fn save(old_account: Option<&Account>, draft: Account) -> Result<bool> {
         let (session, user) =
             spawn_tokio(async move { JELLYFIN_CLIENT.validate_account(draft).await }).await?;
         let current = JELLYFIN_CLIENT.session();
-        let is_active = current.url_headers.is_some()
-            && match old_account {
-                Some(old) => old == &current.account,
-                None => session.account.servername == current.account.servername,
-            };
+        let is_active = match old_account {
+            Some(old) => current.url_headers.is_some() && old == &current.account,
+            // A newly added server is what the user wants to open next.
+            None => true,
+        };
         if let Some(old) = old_account {
             SETTINGS.edit_account(old, &session.account)?;
         } else {
@@ -261,7 +273,7 @@ impl AccountWindow {
         if is_active {
             JELLYFIN_CLIENT.install_session(Arc::new(session), user.policy.is_administrator);
         }
-        Ok(())
+        Ok(is_active)
     }
 
     #[template_callback]

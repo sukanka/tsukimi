@@ -16,6 +16,7 @@ use crate::{
     client::{
         Account,
         account::ServerType,
+        jellyfin_client::JELLYFIN_CLIENT,
     },
     ui::{
         models::SETTINGS,
@@ -124,9 +125,13 @@ impl ServerActionRow {
     #[template_callback]
     async fn on_delete_clicked(&self) {
         let account = self.item().account();
+        let is_active = JELLYFIN_CLIENT.session().account.servername == account.servername;
         SETTINGS
             .remove_account(account)
             .expect("Failed to remove server");
+        if is_active {
+            JELLYFIN_CLIENT.clear_session();
+        }
         let root = self.root();
         let window = root
             .and_downcast_ref::<Window>()
