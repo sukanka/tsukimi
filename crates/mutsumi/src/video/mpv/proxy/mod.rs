@@ -575,6 +575,10 @@ fn serve_client(socket: OwnedFd, upstream: String, ready: &SyncSender<()>) {
 
 static PROXY_ARMED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+pub(super) fn mpv_proxy_armed() -> bool {
+    PROXY_ARMED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 pub fn create_mpv_proxy(format_pairs: Vec<(u32, u64)>) {
     ALLOWED_FORMAT_PAIRS
         .set(format_pairs.into_iter().collect())

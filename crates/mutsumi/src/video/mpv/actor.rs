@@ -11,6 +11,7 @@ use crate::MutsumiMpvError;
 use super::{
     logging,
     platform,
+    timing::DisplaySyncMonitor,
     *,
 };
 use flume::{
@@ -217,6 +218,7 @@ impl MpvActor {
         mpv.observe_property("eof-reached", Format::Flag, 11)?;
         #[cfg(target_os = "windows")]
         mpv.observe_property("vo-configured", Format::Flag, 12)?;
+        mpv.observe_property("frame-drop-count", Format::Int64, 13)?;
 
         let mpv = SendMpv {
             mpv: Arc::new(mpv),
@@ -233,7 +235,10 @@ impl MpvActor {
         };
         std::thread::Builder::new()
             .name("mpv event loop".into())
-            .spawn(move || while event_mpv.handle_event() {})
+            .spawn(move || {
+                let mut display_sync = DisplaySyncMonitor::default();
+                while event_mpv.handle_event(&mut display_sync) {}
+            })
             .expect("Failed to spawn mpv event thread");
 
         spawn_tokio_blocking(move || {
@@ -326,7 +331,7 @@ impl MpvActor {
 
 impl SendMpv {
     // Blocks until the next event. Returns false once mpv shuts down.
-    fn handle_event(&self) -> bool {
+    fn handle_event(&self, display_sync: &mut DisplaySyncMonitor) -> bool {
         let Some(event) = self.wait_event(1.0) else {
             return true;
         };
@@ -400,6 +405,14 @@ impl SendMpv {
                             let _ = MPV_EVENT_CHANNEL.tx.send(ListenEvent::TimePos(time));
                         }
                     }
+                    "frame-drop-count" => {
+                        if let PropertyData::Int64(count) = change
+                            && self.has_file.get()
+                            && platform::mpv_proxy_armed()
+                        {
+                            display_sync.on_drop_count(self, count);
+                        }
+                    }
                     "eof-reached" => {
                         if let PropertyData::Flag(true) = change {
                             let _ = MPV_EVENT_CHANNEL.tx.send(ListenEvent::PlaybackEnded);
@@ -433,6 +446,7 @@ impl SendMpv {
                     _ => {}
                 },
                 Event::Seek { .. } => {
+                    display_sync.reset();
                     let time_millis = self.get_property::<f64>("audio-pts").unwrap_or(0.0) * 1000.0;
                     let _ = MPV_EVENT_CHANNEL.tx.send(ListenEvent::Seek(time_millis));
                 }
@@ -468,6 +482,7 @@ impl SendMpv {
                     let _ = MPV_EVENT_CHANNEL.tx.send(ListenEvent::Eof(reason));
                 }
                 Event::StartFile => {
+                    display_sync.reset();
                     self.has_file.set(true);
                     #[cfg(target_os = "windows")]
                     {

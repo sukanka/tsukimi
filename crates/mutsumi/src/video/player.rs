@@ -1,4 +1,9 @@
 use glib::Object;
+#[cfg(target_os = "linux")]
+use gtk::{
+    gdk,
+    prelude::*,
+};
 use gtk::{
     gdk::ModifierType,
     glib,
@@ -26,6 +31,16 @@ use super::backend::{
     TrackSelection,
 };
 
+/// Converts GDK's milli-Hz monitor refresh rate to mpv's FPS unit.
+#[cfg(target_os = "linux")]
+fn refresh_rate_to_fps(refresh_rate: i32) -> Option<f64> {
+    if refresh_rate > 0 {
+        Some(f64::from(refresh_rate) / 1000.0)
+    } else {
+        None
+    }
+}
+
 #[cfg(target_os = "linux")]
 mod imp {
     use std::cell::{
@@ -33,13 +48,11 @@ mod imp {
         RefCell,
     };
 
-    use adw::{
-        prelude::*,
-        subclass::prelude::*,
-    };
+    use adw::subclass::prelude::*;
     use gtk::{
         CompositeTemplate,
         CssProvider,
+        gdk,
     };
 
     use crate::{
@@ -61,6 +74,11 @@ mod imp {
         pub backend: MutsumiVideoSink,
         last_viewport: Cell<Viewport>,
         color_feedback: RefCell<Option<HostColorFeedback>>,
+        pub(super) display_surface: RefCell<Option<gdk::Surface>>,
+        pub(super) enter_monitor_handler: RefCell<Option<glib::SignalHandlerId>>,
+        pub(super) display_monitor: RefCell<Option<gdk::Monitor>>,
+        pub(super) display_monitor_handler: RefCell<Option<glib::SignalHandlerId>>,
+        pub(super) last_display_fps: Cell<f64>,
         #[template_child]
         picture: TemplateChild<gtk::Picture>,
     }
@@ -139,14 +157,27 @@ mod imp {
     impl WidgetImpl for MutsumiVideoPlayer {
         fn realize(&self) {
             self.parent_realize();
+            self.obj().clear_display_tracking();
             if let Some(surface) = self.obj().native().and_then(|native| native.surface()) {
                 self.color_feedback
                     .replace(HostColorFeedback::new(&surface));
+                self.obj().update_display_fps(&surface);
+                let obj = self.obj();
+                let handler = surface.connect_enter_monitor(glib::clone!(
+                    #[weak(rename_to = player)]
+                    obj,
+                    move |surface, _monitor| {
+                        player.update_display_fps(surface);
+                    }
+                ));
+                self.display_surface.replace(Some(surface));
+                self.enter_monitor_handler.replace(Some(handler));
             }
         }
 
         fn unrealize(&self) {
             self.color_feedback.take();
+            self.obj().clear_display_tracking();
             self.parent_unrealize();
         }
     }
@@ -235,6 +266,75 @@ impl MutsumiVideoPlayer {
 
     pub fn update_viewport(&self, width: i32, height: i32) {
         self.imp().update_viewport(width, height);
+    }
+
+    #[cfg(target_os = "linux")]
+    fn update_display_fps(&self, surface: &gdk::Surface) {
+        self.set_display_monitor(surface.display().monitor_at_surface(surface));
+    }
+
+    #[cfg(target_os = "linux")]
+    fn set_display_monitor(&self, monitor: Option<gdk::Monitor>) {
+        let imp = self.imp();
+        if let Some(handler) = imp.display_monitor_handler.take()
+            && let Some(previous) = imp.display_monitor.take()
+        {
+            previous.disconnect(handler);
+        }
+
+        let Some(monitor) = monitor else {
+            return;
+        };
+
+        let handler = monitor.connect_notify_local(
+            Some("refresh-rate"),
+            glib::clone!(
+                #[weak(rename_to = player)]
+                self,
+                move |monitor, _| {
+                    player.apply_monitor_refresh_rate(monitor);
+                }
+            ),
+        );
+        imp.display_monitor.replace(Some(monitor.clone()));
+        imp.display_monitor_handler.replace(Some(handler));
+        self.apply_monitor_refresh_rate(&monitor);
+    }
+
+    #[cfg(target_os = "linux")]
+    fn apply_monitor_refresh_rate(&self, monitor: &gdk::Monitor) {
+        let refresh_rate = monitor.refresh_rate();
+        let Some(fps) = refresh_rate_to_fps(refresh_rate) else {
+            tracing::debug!(
+                refresh_rate = refresh_rate,
+                "monitor does not report a refresh rate"
+            );
+            return;
+        };
+
+        let imp = self.imp();
+        if imp.last_display_fps.get() == fps {
+            return;
+        }
+        imp.last_display_fps.set(fps);
+
+        tracing::debug!(fps = fps, "updating mpv display FPS from monitor");
+        self.set_property("display-fps-override", fps);
+    }
+
+    #[cfg(target_os = "linux")]
+    fn clear_display_tracking(&self) {
+        let imp = self.imp();
+        if let Some(handler) = imp.enter_monitor_handler.take()
+            && let Some(surface) = imp.display_surface.take()
+        {
+            surface.disconnect(handler);
+        }
+        if let Some(handler) = imp.display_monitor_handler.take()
+            && let Some(monitor) = imp.display_monitor.take()
+        {
+            monitor.disconnect(handler);
+        }
     }
 
     pub fn backend_ref(&self) -> &VideoBackend {
@@ -554,5 +654,18 @@ impl MutsumiVideoPlayer {
         V: Into<MpvValue>,
     {
         self.backend_ref().set_property(property, value);
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::refresh_rate_to_fps;
+
+    #[test]
+    fn converts_millihertz_refresh_rate_to_fps() {
+        assert_eq!(refresh_rate_to_fps(119_999), Some(119.999));
+        assert_eq!(refresh_rate_to_fps(240_000), Some(240.0));
+        assert_eq!(refresh_rate_to_fps(0), None);
+        assert_eq!(refresh_rate_to_fps(-1), None);
     }
 }

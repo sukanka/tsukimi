@@ -71,6 +71,16 @@ pub(crate) fn prepare_load() {
 pub(crate) fn prepare_load() {}
 
 #[cfg(target_os = "linux")]
+pub(crate) fn mpv_proxy_armed() -> bool {
+    super::proxy::mpv_proxy_armed()
+}
+
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn mpv_proxy_armed() -> bool {
+    false
+}
+
+#[cfg(target_os = "linux")]
 pub(crate) fn append_gl_render_params(
     render_params: &mut Vec<RenderParam<GLContext>>, display: &Display,
 ) {

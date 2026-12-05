@@ -11,6 +11,7 @@ mod paintable;
 mod platform;
 #[cfg(target_os = "linux")]
 mod proxy;
+mod timing;
 #[cfg(target_os = "windows")]
 mod win32_dcomp;
 
