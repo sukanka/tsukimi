@@ -303,10 +303,6 @@ pub fn select_picture_source(item: &TuItem, options: CardOptions) -> Option<Pict
 }
 
 pub trait TuItemOverlayPrelude {
-    fn get_image_source(&self, item: &TuItem) -> Option<PictureSource> {
-        select_picture_source(item, self.card_options_ext(item))
-    }
-
     fn overlay(&self) -> gtk::Overlay;
 
     fn card_options_ext(&self, item: &TuItem) -> CardOptions;
@@ -324,16 +320,20 @@ where
         let item = self.item();
         let overlay = self.overlay();
 
-        let Some(source) = self.get_image_source(&item) else {
+        let options = self.card_options_ext(&item);
+        let Some(source) = select_picture_source(&item, options) else {
+            overlay.set_child(gtk::Widget::NONE);
             return;
         };
 
-        if let Some(picture_loader) = overlay.child().and_downcast::<PictureLoader>() {
-            picture_loader.reload_source(source);
-            return;
-        }
-
-        let picture_loader = PictureLoader::new_for_source(source);
-        overlay.set_child(Some(&picture_loader));
+        let loader = overlay
+            .child()
+            .and_downcast::<PictureLoader>()
+            .unwrap_or_else(|| {
+                let loader = glib::Object::new::<PictureLoader>();
+                overlay.set_child(Some(&loader));
+                loader
+            });
+        loader.set_source(source, Some(options.shape.size()));
     }
 }

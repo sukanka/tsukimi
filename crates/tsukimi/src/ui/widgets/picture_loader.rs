@@ -3,8 +3,9 @@ use std::sync::LazyLock;
 use super::image_paintable::paintable_from_file;
 use crate::{
     client::picture_source::PictureSource,
+    ui::provider::tu_item::image_type::BACKDROP,
     utils::{
-        resolve_picture_file,
+        resolve_picture_file_with_size,
         spawn,
     },
 };
@@ -32,6 +33,56 @@ static IMAGE_LOAD_SEMAPHORE: LazyLock<tokio::sync::Semaphore> = LazyLock::new(||
     )
 });
 
+struct PictureBinding {
+    source: PictureSource,
+    logical_edge: Option<u32>,
+    loaded_scale: i32,
+    requested_scale: i32,
+}
+
+impl PictureBinding {
+    fn new(source: PictureSource, size: Option<(i32, i32)>) -> Self {
+        let logical_edge = match &source {
+            PictureSource::Item { image_type, .. } if *image_type != BACKDROP => {
+                size.map(|(width, height)| width.max(height) as u32)
+            }
+            _ => None,
+        };
+        Self {
+            source,
+            logical_edge,
+            loaded_scale: 0,
+            requested_scale: 0,
+        }
+    }
+
+    fn request(&mut self, scale: i32) -> Option<(PictureSource, Option<u32>)> {
+        let scale = if self.logical_edge.is_some() {
+            scale
+        } else {
+            1
+        };
+        // Reuse the sharper image when moving to a lower-density monitor.
+        if scale <= self.requested_scale {
+            return None;
+        }
+        self.requested_scale = scale;
+        // Nearby card sizes can share one cached image, e.g. 550 and 572 both use 600.
+        let max_dimension = self
+            .logical_edge
+            .map(|edge| (edge * scale as u32).next_multiple_of(100));
+        Some((self.source.clone(), max_dimension))
+    }
+
+    fn finish_request(&mut self, success: bool) {
+        if success {
+            self.loaded_scale = self.requested_scale;
+        } else {
+            self.requested_scale = self.loaded_scale;
+        }
+    }
+}
+
 #[derive(Clone)]
 struct LoadToken {
     cancellable: gio::Cancellable,
@@ -58,18 +109,10 @@ pub mod imp {
 
     use super::*;
 
-    #[derive(CompositeTemplate, Default, glib::Properties)]
+    #[derive(CompositeTemplate, Default)]
     #[template(resource = "/moe/tsuna/tsukimi/ui/picture_loader.ui")]
-    #[properties(wrapper_type = super::PictureLoader)]
     pub struct PictureLoader {
-        #[property(get, set)]
-        pub id: RefCell<String>,
-        pub imagetype: Cell<&'static str>,
-        #[property(get, set)]
-        pub tag: RefCell<String>,
-        pub image_index: Cell<Option<u8>>,
-        #[property(get, set, nullable)]
-        pub url: RefCell<Option<String>>,
+        pub(super) binding: RefCell<Option<PictureBinding>>,
         #[template_child]
         pub revealer: TemplateChild<gtk::Revealer>,
         #[template_child]
@@ -97,19 +140,11 @@ pub mod imp {
         }
     }
 
-    #[glib::derived_properties]
     impl ObjectImpl for PictureLoader {
         fn constructed(&self) {
             self.parent_constructed();
-
-            // Wait until builder properties are applied before reading the image source
-            glib::idle_add_local_once(glib::clone!(
-                #[weak(rename_to = obj)]
-                self.obj(),
-                move || {
-                    obj.load_source(obj.image_source());
-                }
-            ));
+            self.obj()
+                .connect_scale_factor_notify(|obj| obj.ensure_loaded());
         }
 
         fn dispose(&self) {
@@ -117,7 +152,12 @@ pub mod imp {
         }
     }
 
-    impl WidgetImpl for PictureLoader {}
+    impl WidgetImpl for PictureLoader {
+        fn map(&self) {
+            self.parent_map();
+            self.obj().ensure_loaded();
+        }
+    }
     impl BinImpl for PictureLoader {}
 }
 
@@ -134,68 +174,23 @@ impl PictureLoader {
     }
 
     pub(crate) fn new_for_source(source: PictureSource) -> Self {
-        let obj: Self = match source {
-            PictureSource::Item {
-                id,
-                tag,
-                image_type,
-                image_index,
-            } => {
-                let obj: Self = glib::Object::builder()
-                    .property("id", id)
-                    .property("tag", tag)
-                    .build();
-                obj.imp().imagetype.set(image_type);
-                obj.imp().image_index.replace(image_index);
-                obj
-            }
-            PictureSource::Url { url } => glib::Object::builder()
-                .property("id", "")
-                .property("url", url)
-                .build(),
-            PictureSource::User { .. } => unreachable!(),
-        };
+        let obj = glib::Object::new::<Self>();
+        obj.set_source(source, None);
         obj
     }
 
-    pub fn reload_for_url(&self, url: &str) {
-        self.reload_source(PictureSource::Url {
-            url: url.to_string(),
-        });
-    }
-
-    pub fn reload_source(&self, source: PictureSource) {
-        self.reset_view();
-        match &source {
-            PictureSource::Item {
-                id,
-                tag,
-                image_type,
-                image_index,
-            } => {
-                self.set_id(id.as_str());
-                self.imp().imagetype.set(image_type);
-                self.set_tag(tag.as_str());
-                self.imp().image_index.replace(*image_index);
-                self.set_url(None::<String>);
-            }
-            PictureSource::Url { url } => {
-                self.set_id("");
-                self.imp().image_index.replace(None);
-                self.set_url(Some(url.as_str()));
-            }
-            PictureSource::User { .. } => unreachable!(),
-        }
-        self.load_source(source);
+    pub(crate) fn set_source(&self, source: PictureSource, size: Option<(i32, i32)>) {
+        self.reset();
+        self.imp()
+            .binding
+            .replace(Some(PictureBinding::new(source, size)));
+        self.ensure_loaded();
     }
 
     pub fn reset(&self) {
-        self.cancel_current_request();
-        self.reset_view();
-    }
-
-    fn reset_view(&self) {
         let imp = self.imp();
+        imp.binding.take();
+        self.cancel_current_request();
         imp.revealer.set_reveal_child(false);
         imp.broken.set_visible(false);
         imp.spinner.set_visible(true);
@@ -215,20 +210,36 @@ impl PictureLoader {
         }
     }
 
-    fn load_source(&self, source: PictureSource) {
+    fn ensure_loaded(&self) {
+        // Recycled cards can be bound before they belong to a window with a known scale.
+        if !self.is_mapped() {
+            return;
+        }
+        let Some((source, max_dimension)) = self
+            .imp()
+            .binding
+            .borrow_mut()
+            .as_mut()
+            .and_then(|binding| binding.request(self.scale_factor()))
+        else {
+            return;
+        };
         let load_token = self.new_request();
         let weak_self = self.downgrade();
         spawn(async move {
-            let paintable = Self::load_paintable(load_token.clone(), source).await;
+            let paintable = Self::load_paintable(load_token.clone(), source, max_dimension).await;
             let Some(obj) = weak_self.upgrade() else {
                 return;
             };
             if !load_token.is_current_for(&obj) {
                 return;
             }
+            if let Some(binding) = obj.imp().binding.borrow_mut().as_mut() {
+                binding.finish_request(paintable.is_ok());
+            }
             if let Ok(paintable) = paintable {
                 obj.show_paintable(&paintable, &load_token);
-            } else {
+            } else if obj.imp().picture.paintable().is_none() {
                 obj.show_broken(&load_token);
             }
         });
@@ -254,7 +265,7 @@ impl PictureLoader {
     }
 
     async fn load_paintable(
-        load_token: LoadToken, source: PictureSource,
+        load_token: LoadToken, source: PictureSource, max_dimension: Option<u32>,
     ) -> Result<gdk::Paintable> {
         if load_token.is_cancelled() {
             bail!("image load cancelled");
@@ -267,7 +278,7 @@ impl PictureLoader {
             }
         }
 
-        let file = resolve_picture_file(source).await?;
+        let file = resolve_picture_file_with_size(source, max_dimension).await?;
         if load_token.is_cancelled() {
             bail!("image load cancelled");
         }
@@ -279,25 +290,13 @@ impl PictureLoader {
         paintable_from_file(file, Some(load_token.cancellable.clone())).await
     }
 
-    fn image_source(&self) -> PictureSource {
-        if let Some(url) = self.url() {
-            PictureSource::Url { url }
-        } else {
-            PictureSource::Item {
-                id: self.id(),
-                tag: self.tag(),
-                image_type: self.imp().imagetype.get(),
-                image_index: self.imp().image_index.get(),
-            }
-        }
-    }
-
     fn show_paintable(&self, paintable: &gdk::Paintable, load_token: &LoadToken) {
         if !load_token.is_current_for(self) {
             return;
         }
         let imp = self.imp();
         imp.picture.set_paintable(Some(paintable));
+        imp.broken.set_visible(false);
         imp.spinner.set_visible(false);
         imp.revealer.set_reveal_child(true);
     }
@@ -309,6 +308,67 @@ impl PictureLoader {
         let imp = self.imp();
         imp.broken.set_visible(true);
         imp.spinner.set_visible(false);
-        imp.revealer.set_reveal_child(true);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ui::{
+        provider::tu_item::image_type::{
+            BANNER,
+            PRIMARY,
+            THUMB,
+        },
+        widgets::tu_item::CardShape,
+    };
+
+    fn cover(image_type: &'static str, shape: CardShape) -> PictureBinding {
+        let source = PictureSource::Item {
+            id: "item".into(),
+            tag: "tag".into(),
+            image_type,
+            image_index: None,
+        };
+        PictureBinding::new(source, Some(shape.size()))
+    }
+
+    #[test]
+    fn covers_use_the_scaled_long_edge_of_the_card() {
+        for (image_type, shape, expected) in [
+            (PRIMARY, CardShape::Portrait, 600),
+            (PRIMARY, CardShape::Backdrop, 600),
+            (THUMB, CardShape::Backdrop, 600),
+            (PRIMARY, CardShape::Square, 500),
+            (BANNER, CardShape::Banner, 900),
+        ] {
+            let mut binding = cover(image_type, shape);
+            assert_eq!(binding.request(2).unwrap().1, Some(expected));
+        }
+    }
+
+    #[test]
+    fn failed_upgrades_can_be_retried_without_reloading_the_visible_image() {
+        let mut poster = cover(PRIMARY, CardShape::Portrait);
+        assert!(poster.request(1).is_some());
+        poster.finish_request(true);
+        assert!(poster.request(2).is_some());
+        poster.finish_request(false);
+        assert!(poster.request(1).is_none());
+        assert!(poster.request(2).is_some());
+    }
+
+    #[test]
+    fn remapping_and_moving_between_displays_only_requests_upgrades() {
+        let mut poster = cover(PRIMARY, CardShape::Portrait);
+        assert_eq!(poster.request(1).unwrap().1, Some(300));
+        assert!(poster.request(1).is_none());
+        assert_eq!(poster.request(2).unwrap().1, Some(600));
+        assert!(poster.request(1).is_none());
+        assert!(poster.request(2).is_none());
+
+        let mut backdrop = cover(BACKDROP, CardShape::Backdrop);
+        assert_eq!(backdrop.request(1).unwrap().1, None);
+        assert!(backdrop.request(2).is_none());
     }
 }
