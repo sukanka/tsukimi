@@ -245,10 +245,21 @@ where
 }
 
 pub async fn resolve_picture_file(source: PictureSource) -> Result<gio::File> {
+    resolve_picture_file_with_size(source, None).await
+}
+
+pub async fn resolve_picture_file_with_size(
+    source: PictureSource, max_dimension: Option<u32>,
+) -> Result<gio::File> {
     match source {
         PictureSource::Url { url, .. } => Ok(gio::File::for_uri(&url)),
         source => {
-            let path = spawn_tokio(async move { JELLYFIN_CLIENT.get_image(source).await }).await?;
+            let path = spawn_tokio(async move {
+                JELLYFIN_CLIENT
+                    .get_image_with_size(source, max_dimension)
+                    .await
+            })
+            .await?;
             Ok(gio::File::for_path(path))
         }
     }

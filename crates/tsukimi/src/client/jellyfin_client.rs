@@ -7,10 +7,7 @@ use std::{
     time::Duration,
 };
 
-use crate::{
-    client::account::ServerType,
-    ui::provider::tu_item::image_type::BACKDROP,
-};
+use crate::client::account::ServerType;
 use anyhow::{
     Context,
     Result,
@@ -728,14 +725,21 @@ impl JellyfinClient {
     }
 
     pub async fn get_image(&self, source: PictureSource) -> Result<PathBuf> {
+        self.get_image_with_size(source, None).await
+    }
+
+    pub(crate) async fn get_image_with_size(
+        &self, source: PictureSource, max_dimension: Option<u32>,
+    ) -> Result<PathBuf> {
+        let size = source.request_size(max_dimension);
         let mut path = jellyfin_cache_path().await;
-        path.push(source.cache_key());
+        path.push(source.cache_key_for(size));
 
         if tokio::fs::metadata(&path).await.is_ok_and(|m| m.is_file()) {
             return Ok(path);
         }
 
-        let (request_path, max_height, max_width, tag) = match source {
+        let (request_path, tag) = match source {
             PictureSource::Item {
                 id,
                 tag,
@@ -746,22 +750,17 @@ impl JellyfinClient {
                 if let Some(image_index) = image_index {
                     request_path.push_str(&format!("/{image_index}"));
                 }
-                let (max_height, max_width) = if image_type == BACKDROP {
-                    ("800", "1280")
-                } else {
-                    ("300", "300")
-                };
-                (request_path, max_height, max_width, tag)
+                (request_path, tag)
             }
-            PictureSource::User { id, tag } => {
-                (format!("Users/{id}/Images/Primary"), "50", "50", tag)
-            }
+            PictureSource::User { id, tag } => (format!("Users/{id}/Images/Primary"), tag),
             PictureSource::Url { .. } => unreachable!(),
         };
 
+        let max_width = size.0.to_string();
+        let max_height = size.1.to_string();
         let params = [
-            ("maxHeight", max_height),
-            ("maxWidth", max_width),
+            ("maxHeight", max_height.as_str()),
+            ("maxWidth", max_width.as_str()),
             ("tag", tag.as_str()),
         ];
         let response = self.request_picture(&request_path, &params).await?;
