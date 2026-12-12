@@ -22,7 +22,7 @@ mod backend {
     use crate::{
         client::picture_source::PictureSource,
         utils::{
-            resolve_picture_file,
+            resolve_picture_file_with_size,
             spawn,
         },
     };
@@ -124,6 +124,13 @@ mod backend {
         source: PictureSource, delay: Option<Duration>, cancellable: Option<gio::Cancellable>,
         semaphore: &'static tokio::sync::Semaphore,
     ) -> Result<gdk::Paintable> {
+        paintable_from_source_with_size(source, delay, cancellable, semaphore, None).await
+    }
+
+    pub async fn paintable_from_source_with_size(
+        source: PictureSource, delay: Option<Duration>, cancellable: Option<gio::Cancellable>,
+        semaphore: &'static tokio::sync::Semaphore, max_dimension: Option<u32>,
+    ) -> Result<gdk::Paintable> {
         if cancellable.as_ref().is_some_and(|c| c.is_cancelled()) {
             bail!("image load cancelled");
         }
@@ -135,7 +142,7 @@ mod backend {
             }
         }
 
-        let file = resolve_picture_file(source).await?;
+        let file = resolve_picture_file_with_size(source, max_dimension).await?;
         if cancellable.as_ref().is_some_and(|c| c.is_cancelled()) {
             bail!("image load cancelled");
         }
@@ -279,6 +286,13 @@ mod backend {
         source: PictureSource, delay: Option<Duration>, cancellable: Option<gio::Cancellable>,
         semaphore: &'static tokio::sync::Semaphore,
     ) -> Result<gdk::Paintable> {
+        paintable_from_source_with_size(source, delay, cancellable, semaphore, None).await
+    }
+
+    pub async fn paintable_from_source_with_size(
+        source: PictureSource, delay: Option<Duration>, cancellable: Option<gio::Cancellable>,
+        semaphore: &'static tokio::sync::Semaphore, max_dimension: Option<u32>,
+    ) -> Result<gdk::Paintable> {
         if cancellable.as_ref().is_some_and(|c| c.is_cancelled()) {
             bail!("image load cancelled");
         }
@@ -295,7 +309,11 @@ mod backend {
 
             let bytes = match source {
                 PictureSource::Url { url } => fetch_http_bytes(&url).await?,
-                source => JELLYFIN_CLIENT.get_image_bytes(source).await?,
+                source => {
+                    JELLYFIN_CLIENT
+                        .get_image_bytes_with_size(source, max_dimension)
+                        .await?
+                }
             };
 
             if cancellable.as_ref().is_some_and(|c| c.is_cancelled()) {
@@ -361,4 +379,5 @@ mod backend {
 pub use backend::{
     paintable_from_file,
     paintable_from_source,
+    paintable_from_source_with_size,
 };

@@ -10,10 +10,7 @@ use std::{
     time::Duration,
 };
 
-use crate::{
-    client::account::ServerType,
-    ui::provider::tu_item::image_type::BACKDROP,
-};
+use crate::client::account::ServerType;
 use anyhow::{
     Context,
     Result,
@@ -778,8 +775,11 @@ impl JellyfinClient {
         self.request(&path, &[]).await
     }
 
-    async fn fetch_image_bytes(&self, source: PictureSource) -> Result<Vec<u8>> {
-        let (request_path, max_height, max_width, tag) = match source {
+    async fn fetch_image_bytes(
+        &self, source: PictureSource, max_dimension: Option<u32>,
+    ) -> Result<Vec<u8>> {
+        let size = source.request_size(max_dimension);
+        let (request_path, tag) = match source {
             PictureSource::Item {
                 id,
                 tag,
@@ -790,22 +790,17 @@ impl JellyfinClient {
                 if let Some(image_index) = image_index {
                     request_path.push_str(&format!("/{image_index}"));
                 }
-                let (max_height, max_width) = if image_type == BACKDROP {
-                    ("800", "1280")
-                } else {
-                    ("300", "300")
-                };
-                (request_path, max_height, max_width, tag)
+                (request_path, tag)
             }
-            PictureSource::User { id, tag } => {
-                (format!("Users/{id}/Images/Primary"), "50", "50", tag)
-            }
+            PictureSource::User { id, tag } => (format!("Users/{id}/Images/Primary"), tag),
             PictureSource::Url { .. } => unreachable!(),
         };
 
+        let max_width = size.0.to_string();
+        let max_height = size.1.to_string();
         let params = [
-            ("maxHeight", max_height),
-            ("maxWidth", max_width),
+            ("maxHeight", max_height.as_str()),
+            ("maxWidth", max_width.as_str()),
             ("tag", tag.as_str()),
         ];
         let response = self.request_picture(&request_path, &params).await?;
@@ -821,22 +816,32 @@ impl JellyfinClient {
     }
 
     pub async fn get_image(&self, source: PictureSource) -> Result<PathBuf> {
+        self.get_image_with_size(source, None).await
+    }
+
+    pub(crate) async fn get_image_with_size(
+        &self, source: PictureSource, max_dimension: Option<u32>,
+    ) -> Result<PathBuf> {
+        let size = source.request_size(max_dimension);
         let mut path = jellyfin_cache_path().await;
-        path.push(source.cache_key());
+        path.push(source.cache_key_for(size));
 
         if tokio::fs::metadata(&path).await.is_ok_and(|m| m.is_file()) {
             return Ok(path);
         }
 
-        let bytes = self.fetch_image_bytes(source).await?;
+        let bytes = self.fetch_image_bytes(source, max_dimension).await?;
         write_cache_file_atomic(&path, &bytes).await?;
         Ok(path)
     }
 
     #[cfg(not(target_os = "linux"))]
-    pub async fn get_image_bytes(&self, source: PictureSource) -> Result<Vec<u8>> {
+    pub async fn get_image_bytes_with_size(
+        &self, source: PictureSource, max_dimension: Option<u32>,
+    ) -> Result<Vec<u8>> {
+        let size = source.request_size(max_dimension);
         let mut path = jellyfin_cache_path().await;
-        path.push(source.cache_key());
+        path.push(source.cache_key_for(size));
 
         if let Ok(bytes) = tokio::fs::read(&path).await
             && !bytes.is_empty()
@@ -844,7 +849,7 @@ impl JellyfinClient {
             return Ok(bytes);
         }
 
-        let bytes = self.fetch_image_bytes(source).await?;
+        let bytes = self.fetch_image_bytes(source, max_dimension).await?;
         let bytes_for_cache = bytes.clone();
         tokio::spawn(async move {
             let _ = write_cache_file_atomic(&path, &bytes_for_cache).await;
