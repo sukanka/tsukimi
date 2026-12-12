@@ -8,6 +8,7 @@ pub(crate) mod host_color;
 mod logging;
 mod paintable;
 mod proxy;
+mod timing;
 
 pub use actor::*;
 pub use area::*;
