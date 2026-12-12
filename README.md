@@ -76,6 +76,16 @@ sudo emerge --ask media-video/tsukimi
 ## MPV Config
 [MPV-manual#files](https://mpv.io/manual/master/#files)
 
+On Wayland, a custom `video-sync=display-resample` setting can cause stutter
+when the GTK window draws much less often than the monitor refreshes. If mpv
+reports repeated output drops and a much lower estimated refresh rate,
+Tsukimi switches to audio sync for the current file. The next file starts
+with your configured sync mode.
+
+To use audio sync from the first frame, set `video-sync=audio` in the
+`mpv.conf` selected by Tsukimi. Choose a separate configuration directory in
+Tsukimi if you want to keep using display sync in standalone mpv.
+
 ## Contributing
 Please follow the [contribution guide](./CONTRIBUTING.md) to learn how to
 start contributing to Tsukimi.
