@@ -6,6 +6,7 @@ use super::{
 pub struct DanmakuQueue {
     all_queue: Vec<Danmaku>,
     next_index: usize,
+    prepare_index: usize,
 }
 
 impl Default for DanmakuQueue {
@@ -19,13 +20,14 @@ impl DanmakuQueue {
         Self {
             all_queue: Vec::new(),
             next_index: 0,
+            prepare_index: 0,
         }
     }
 
     pub fn init(&mut self, danmaku: Vec<Danmaku>, time: f64) {
         self.all_queue = danmaku;
         self.all_queue.sort_by_time();
-        self.next_index = self.partition_index(time);
+        self.reset_time(time);
     }
 
     // When the time is changed, this should be called to update the queue
@@ -39,6 +41,16 @@ impl DanmakuQueue {
 
     pub fn get(&self, index: usize) -> Option<&Danmaku> {
         self.all_queue.get(index)
+    }
+
+    /// Advance the preparation cursor without consuming any playback events.
+    pub(crate) fn prepare_until(&mut self, until: f64, limit: usize) -> &[Danmaku] {
+        let start = self.prepare_index.max(self.next_index);
+        let end = (start + limit).min(self.all_queue.len());
+        let candidates = &self.all_queue[start..end];
+        let count = candidates.partition_point(|d| d.start <= until);
+        self.prepare_index = start + count;
+        &candidates[..count]
     }
 
     pub fn pop_to_time_range(&mut self, time: f64) -> std::ops::Range<usize> {
@@ -60,6 +72,7 @@ impl DanmakuQueue {
 
     pub fn reset_time(&mut self, time: f64) {
         self.next_index = self.partition_index(time);
+        self.prepare_index = self.next_index;
     }
 
     fn partition_index(&self, time: f64) -> usize {

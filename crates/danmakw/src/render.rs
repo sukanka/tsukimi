@@ -14,7 +14,14 @@ use gtk::{
 const SHADOW_ALPHA: f32 = 0.65;
 const OUTLINE_ALPHA: f32 = 0.95;
 const ATLAS_LIMIT: f32 = 4096.0;
-const ATLAS_PADDING: f32 = 1.0;
+const ATLAS_PADDING: f32 = 2.0;
+
+/// Scrolling text needs extra horizontal samples between device pixels.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum AtlasKind {
+    Scrolling,
+    Stationary,
+}
 
 fn ring_samples(outline_px: f32) -> usize {
     ((outline_px * std::f32::consts::TAU).ceil() as usize).clamp(8, 24)
@@ -32,12 +39,18 @@ pub struct Baked {
     atlas: gdk::Texture,
     slot: graphene::Point,
     dest: graphene::Rect,
+    pub(crate) kind: AtlasKind,
+    scale_x: f32,
     scale: f64,
 }
 
 impl Baked {
     pub fn scale(&self) -> f64 {
         self.scale
+    }
+
+    pub(crate) fn atlas(&self) -> &gdk::Texture {
+        &self.atlas
     }
 }
 
@@ -88,18 +101,22 @@ impl DanmakuVisual {
     }
 
     pub fn needs_bake(&self, scale: f64) -> bool {
-        self.node.is_some() && !self.baked.as_ref().is_some_and(|b| b.scale == scale)
+        self.node.is_some()
+            && !self.baked.as_ref().is_some_and(|b| b.scale == scale)
+            && self
+                .slot_size(scale as f32, scale as f32)
+                .is_some_and(|rect| rect.width() <= ATLAS_LIMIT && rect.height() <= ATLAS_LIMIT)
     }
 
-    fn slot_size(&self, scale: f32) -> Option<graphene::Rect> {
+    fn slot_size(&self, scale_x: f32, scale_y: f32) -> Option<graphene::Rect> {
         let b = self.node.as_ref()?.bounds();
-        let x = (b.x() * scale).floor();
-        let y = (b.y() * scale).floor();
+        let x = (b.x() * scale_x).floor();
+        let y = (b.y() * scale_y).floor();
         Some(graphene::Rect::new(
             x,
             y,
-            ((b.x() + b.width()) * scale).ceil() - x,
-            ((b.y() + b.height()) * scale).ceil() - y,
+            ((b.x() + b.width()) * scale_x).ceil() - x,
+            ((b.y() + b.height()) * scale_y).ceil() - y,
         ))
     }
 
@@ -131,7 +148,7 @@ impl DanmakuVisual {
         let atlas_rect = graphene::Rect::new(
             dest.x() - baked.slot.x(),
             dest.y() - baked.slot.y(),
-            baked.atlas.width() as f32 / s,
+            baked.atlas.width() as f32 / baked.scale_x,
             baked.atlas.height() as f32 / s,
         );
 
@@ -153,28 +170,47 @@ pub fn bake_batch(
     let mut newly_cached = Vec::new();
     let mut rest = visuals;
     while !rest.is_empty() {
-        let done = bake_one_atlas(renderer, scale, rest, &mut newly_cached);
+        let done = bake_one_atlas(
+            renderer,
+            scale,
+            AtlasKind::Stationary,
+            rest,
+            &mut newly_cached,
+        );
         rest = &mut rest[done..];
     }
     newly_cached
 }
 
-fn bake_one_atlas(
-    renderer: &gsk::Renderer, scale: f64, visuals: &mut [&mut DanmakuVisual],
+pub(crate) fn bake_one_atlas(
+    renderer: &gsk::Renderer, scale: f64, kind: AtlasKind, visuals: &mut [&mut DanmakuVisual],
     newly_cached: &mut Vec<BakedCacheItem>,
 ) -> usize {
     let s = scale as f32;
 
-    let mut placed: Vec<(usize, graphene::Rect, f32, f32)> = Vec::new();
+    let mut placed = Vec::new();
     let (mut shelf_x, mut shelf_y, mut shelf_h) = (0.0f32, 0.0f32, 0.0f32);
     let (mut used_w, mut used_h) = (0.0f32, 0.0f32);
     let mut consumed = 0usize;
 
     for (idx, visual) in visuals.iter().enumerate() {
-        let Some(src) = visual.slot_size(s) else {
+        let mut sx = match kind {
+            AtlasKind::Scrolling => 2.0 * s,
+            AtlasKind::Stationary => s,
+        };
+        let Some(mut src) = visual.slot_size(sx, s) else {
             consumed = idx + 1;
             continue;
         };
+        // Keep long lines at native resolution, and leave oversized nodes unbaked.
+        if src.width() > ATLAS_LIMIT && sx != s {
+            sx = s;
+            src = visual.slot_size(sx, s).expect("visual has a node");
+        }
+        if src.width() > ATLAS_LIMIT || src.height() > ATLAS_LIMIT {
+            consumed = idx + 1;
+            continue;
+        }
         let padded_w = src.width() + ATLAS_PADDING;
         let padded_h = src.height() + ATLAS_PADDING;
 
@@ -188,7 +224,7 @@ fn bake_one_atlas(
             break;
         }
 
-        placed.push((idx, src, shelf_x, shelf_y));
+        placed.push((idx, src, shelf_x, shelf_y, sx));
         used_w = used_w.max(shelf_x + src.width());
         used_h = used_h.max(shelf_y + src.height());
         shelf_x += padded_w;
@@ -201,12 +237,12 @@ fn bake_one_atlas(
     }
 
     let snapshot = gtk::Snapshot::new();
-    snapshot.scale(s, s);
-    for &(idx, src, ax, ay) in &placed {
+    for &(idx, src, ax, ay, sx) in &placed {
         if let Some(node) = visuals[idx].node.as_ref() {
             snapshot.save();
+            snapshot.scale(sx, s);
             snapshot.translate(&graphene::Point::new(
-                (ax - src.x()) / s,
+                (ax - src.x()) / sx,
                 (ay - src.y()) / s,
             ));
             snapshot.append_node(node);
@@ -219,12 +255,19 @@ fn bake_one_atlas(
     let atlas =
         renderer.render_texture(&root, Some(&graphene::Rect::new(0.0, 0.0, used_w, used_h)));
 
-    for (idx, src, ax, ay) in placed {
+    for (idx, src, ax, ay, sx) in placed {
         let visual = &mut visuals[idx];
         let baked = Arc::new(Baked {
             atlas: atlas.clone(),
-            slot: graphene::Point::new(ax / s, ay / s),
-            dest: graphene::Rect::new(src.x() / s, src.y() / s, src.width() / s, src.height() / s),
+            slot: graphene::Point::new(ax / sx, ay / s),
+            dest: graphene::Rect::new(
+                src.x() / sx,
+                src.y() / s,
+                src.width() / sx,
+                src.height() / s,
+            ),
+            kind,
+            scale_x: sx,
             scale,
         });
         if let Some((text, color)) = visual.cache_key.take() {

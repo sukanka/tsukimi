@@ -1,6 +1,9 @@
 use std::{
     borrow::Borrow,
-    collections::HashMap,
+    collections::{
+        HashMap,
+        HashSet,
+    },
     hash::{
         Hash,
         Hasher,
@@ -9,6 +12,10 @@ use std::{
 };
 
 use super::*;
+use gtk::{
+    gsk::Renderer,
+    prelude::TextureExt,
+};
 use pango::{
     Context,
     Layout,
@@ -19,10 +26,11 @@ const CENTER_DURATION_MS: f32 = 5000.0;
 const RESET_DELTA_MS: f32 = 1000.0;
 const SEEK_PREROLL_STEP_MS: f64 = 50.0;
 
-const BAKE_BATCH_MIN: usize = 8;
-const BAKE_MAX_WAIT_MS: f64 = 50.0;
+const MAX_VISUALS_PER_FRAME: usize = 8;
+const PREPARE_AHEAD_MS: f64 = 120.0;
 
 const VISUAL_CACHE_MAX_ENTRIES: usize = 64;
+const VISUAL_CACHE_MAX_PIXELS: i64 = 16 * 1024 * 1024;
 const VISUAL_CACHE_TTL_MS: f64 = 30_000.0;
 const VISUAL_CACHE_PRUNE_INTERVAL_MS: f64 = 5_000.0;
 
@@ -39,24 +47,25 @@ fn font_px_for(context: &Context, desc: &pango::FontDescription, font_size: f64)
 }
 
 trait VisualCacheKeyRef {
-    fn as_key(&self) -> (&str, Color);
+    fn as_key(&self) -> (&str, Color, AtlasKind);
 }
 
 #[derive(Clone)]
 struct VisualCacheKey {
     text: Arc<str>,
     color: Color,
+    kind: AtlasKind,
 }
 
 impl VisualCacheKeyRef for VisualCacheKey {
-    fn as_key(&self) -> (&str, Color) {
-        (&self.text, self.color)
+    fn as_key(&self) -> (&str, Color, AtlasKind) {
+        (&self.text, self.color, self.kind)
     }
 }
 
-impl VisualCacheKeyRef for (&str, Color) {
-    fn as_key(&self) -> (&str, Color) {
-        (self.0, self.1)
+impl VisualCacheKeyRef for (&str, Color, AtlasKind) {
+    fn as_key(&self) -> (&str, Color, AtlasKind) {
+        *self
     }
 }
 
@@ -108,15 +117,46 @@ struct VisualCache {
 
 impl VisualCache {
     fn get(
-        &mut self, text: &str, color: Color, scale: f64, now_ms: f64,
+        &mut self, text: &str, color: Color, scale: f64, now_ms: f64, kind: AtlasKind,
     ) -> Option<(f32, Arc<Baked>)> {
-        let probe: &dyn VisualCacheKeyRef = &(text, color);
+        let probe: &dyn VisualCacheKeyRef = &(text, color, kind);
         let entry = self.entries.get_mut(probe)?;
         if entry.baked.scale() != scale {
             return None;
         }
         entry.last_used_ms = now_ms;
         Some((entry.text_width, entry.baked.clone()))
+    }
+
+    fn bake(
+        &mut self, renderer: &Renderer, scale: f64, kind: AtlasKind,
+        pending: &mut [&mut DanmakuVisual], now: f64,
+    ) {
+        let mut cached = Vec::new();
+        bake_one_atlas(renderer, scale, kind, pending, &mut cached);
+        for item in cached {
+            self.insert(item, now);
+        }
+
+        // A single cached line can retain a whole atlas. Count shared textures only once.
+        let mut seen = HashSet::new();
+        let mut pixels: i64 = self
+            .entries
+            .values()
+            .map(|v| v.baked.atlas())
+            .filter(|atlas| seen.insert(*atlas))
+            .map(|atlas| i64::from(atlas.width()) * i64::from(atlas.height()))
+            .sum();
+        while pixels > VISUAL_CACHE_MAX_PIXELS
+            && let Some(oldest) = self
+                .entries
+                .values()
+                .min_by(|a, b| a.last_used_ms.total_cmp(&b.last_used_ms))
+                .map(|v| v.baked.atlas().clone())
+        {
+            pixels -= i64::from(oldest.width()) * i64::from(oldest.height());
+            self.entries.retain(|_, v| v.baked.atlas() != &oldest);
+        }
     }
 
     fn insert(&mut self, item: BakedCacheItem, now_ms: f64) {
@@ -136,6 +176,7 @@ impl VisualCache {
             VisualCacheKey {
                 text: item.text,
                 color: item.color,
+                kind: item.baked.kind,
             },
             CachedVisual {
                 text_width: item.text_width,
@@ -250,8 +291,6 @@ pub struct DanmakwRenderer {
     visual_cache: VisualCache,
 
     defer_visual: bool,
-    defer_bake: bool,
-    bake_deadline: Option<f64>,
 }
 
 impl Default for DanmakwRenderer {
@@ -303,8 +342,6 @@ impl DanmakwRenderer {
             scratch_layout: None,
             visual_cache: VisualCache::default(),
             defer_visual: false,
-            defer_bake: false,
-            bake_deadline: None,
         }
     }
 
@@ -536,7 +573,8 @@ impl DanmakwRenderer {
                 }
 
                 let (text_width, visual) = if let Some((w, baked)) =
-                    self.visual_cache.get(content, color, scale, now_ms)
+                    self.visual_cache
+                        .get(content, color, scale, now_ms, AtlasKind::Stationary)
                 {
                     (w, DanmakuVisual::from_baked(baked, w))
                 } else {
@@ -577,7 +615,8 @@ impl DanmakwRenderer {
                 }
 
                 let (text_width, visual) = if let Some((w, baked)) =
-                    self.visual_cache.get(content, color, scale, now_ms)
+                    self.visual_cache
+                        .get(content, color, scale, now_ms, AtlasKind::Stationary)
                 {
                     (w, DanmakuVisual::from_baked(baked, w))
                 } else {
@@ -603,7 +642,9 @@ impl DanmakwRenderer {
                     return false;
                 }
 
-                let cached_hit = self.visual_cache.get(content, color, scale, now_ms);
+                let cached_hit =
+                    self.visual_cache
+                        .get(content, color, scale, now_ms, AtlasKind::Scrolling);
                 let text_width = match &cached_hit {
                     Some((w, _)) => *w,
                     None => self.measure_text_width(context, content),
@@ -666,7 +707,7 @@ impl DanmakwRenderer {
 
         // Phase 1: simulate physics & row allocation without constructing RenderNodes.
         self.defer_visual = true;
-        self.defer_bake = true;
+
         let mut simulated_time = start_time;
         while simulated_time + SEEK_PREROLL_STEP_MS < time_milis {
             simulated_time += SEEK_PREROLL_STEP_MS;
@@ -674,11 +715,10 @@ impl DanmakwRenderer {
         }
         self.update(context, screen_width, time_milis);
         self.defer_visual = false;
-        self.defer_bake = false;
 
         // Phase 2: materialize visuals ONLY for surviving on-screen danmaku.
         self.materialize_deferred_visuals(context, time_milis);
-        self.bake_pending(time_milis, true);
+        self.bake_pending(time_milis);
     }
 
     fn materialize_deferred_visuals(&mut self, context: &Context, now_ms: f64) {
@@ -692,7 +732,9 @@ impl DanmakwRenderer {
                 && let Some(idx) = sd.source_index.take()
                 && let Some(d) = queue.get(idx)
             {
-                if let Some((_, baked)) = self.visual_cache.get(&d.content, d.color, scale, now_ms)
+                if let Some((_, baked)) =
+                    self.visual_cache
+                        .get(&d.content, d.color, scale, now_ms, AtlasKind::Scrolling)
                 {
                     sd.visual = Some(DanmakuVisual::from_baked(baked, sd.width));
                 } else {
@@ -710,7 +752,9 @@ impl DanmakwRenderer {
                 && let Some(idx) = cd.source_index.take()
                 && let Some(d) = queue.get(idx)
             {
-                if let Some((w, baked)) = self.visual_cache.get(&d.content, d.color, scale, now_ms)
+                if let Some((w, baked)) =
+                    self.visual_cache
+                        .get(&d.content, d.color, scale, now_ms, AtlasKind::Stationary)
                 {
                     cd.width = w;
                     cd.visual = Some(DanmakuVisual::from_baked(baked, w));
@@ -729,7 +773,9 @@ impl DanmakwRenderer {
                 && let Some(idx) = cd.source_index.take()
                 && let Some(d) = queue.get(idx)
             {
-                if let Some((w, baked)) = self.visual_cache.get(&d.content, d.color, scale, now_ms)
+                if let Some((w, baked)) =
+                    self.visual_cache
+                        .get(&d.content, d.color, scale, now_ms, AtlasKind::Stationary)
                 {
                     cd.width = w;
                     cd.visual = Some(DanmakuVisual::from_baked(baked, w));
@@ -745,61 +791,73 @@ impl DanmakwRenderer {
         self.danmaku_queue = queue;
     }
 
-    fn bake_pending(&mut self, now: f64, force: bool) -> bool {
-        if self.defer_bake || self.gsk_renderer.is_none() {
+    fn bake_pending(&mut self, now: f64) -> bool {
+        let Some(renderer) = &self.gsk_renderer else {
             return false;
-        }
+        };
         let scale = self.scale_factor;
-
-        let waiting = self
+        let mut pending: Vec<_> = self
             .scroll_danmaku
-            .iter()
-            .filter(|d| d.visual.as_ref().is_some_and(|v| v.needs_bake(scale)))
-            .count()
-            + self
-                .top_center_danmaku
-                .iter()
-                .filter(|d| d.visual.as_ref().is_some_and(|v| v.needs_bake(scale)))
-                .count()
-            + self
-                .bottom_center_danmaku
-                .iter()
-                .filter(|d| d.visual.as_ref().is_some_and(|v| v.needs_bake(scale)))
-                .count();
-
-        if waiting == 0 {
-            self.bake_deadline = None;
-            return false;
-        }
-        let deadline = *self.bake_deadline.get_or_insert(now + BAKE_MAX_WAIT_MS);
-        if !force && waiting < BAKE_BATCH_MIN && now < deadline {
-            return false;
-        }
-        self.bake_deadline = None;
-
-        let gsk_renderer = self.gsk_renderer.clone().expect("checked above");
-        let (scroll, top, bottom) = (
-            &mut self.scroll_danmaku,
-            &mut self.top_center_danmaku,
-            &mut self.bottom_center_danmaku,
-        );
-        let mut pending: Vec<&mut DanmakuVisual> = scroll
             .iter_mut()
             .filter_map(|d| d.visual.as_mut())
-            .chain(top.iter_mut().filter_map(|d| d.visual.as_mut()))
-            .chain(bottom.iter_mut().filter_map(|d| d.visual.as_mut()))
             .filter(|v| v.needs_bake(scale))
+            .take(MAX_VISUALS_PER_FRAME)
             .collect();
-
+        let kind = if pending.is_empty() {
+            pending.extend(
+                self.top_center_danmaku
+                    .iter_mut()
+                    .chain(&mut self.bottom_center_danmaku)
+                    .filter_map(|d| d.visual.as_mut())
+                    .filter(|v| v.needs_bake(scale))
+                    .take(MAX_VISUALS_PER_FRAME),
+            );
+            AtlasKind::Stationary
+        } else {
+            AtlasKind::Scrolling
+        };
         if pending.is_empty() {
             return false;
         }
 
-        let newly_cached = crate::bake_batch(&gsk_renderer, scale, &mut pending);
-        for item in newly_cached {
-            self.visual_cache.insert(item, now);
-        }
+        // Leave any overflow as directly drawable nodes until the next frame.
+        self.visual_cache
+            .bake(renderer, scale, kind, &mut pending, now);
         true
+    }
+
+    fn prepare_upcoming(&mut self, context: &Context, upcoming: &[Danmaku], now: f64) {
+        if upcoming.is_empty() || self.gsk_renderer.is_none() {
+            return;
+        }
+        let scale = self.scale_factor;
+        let mut visuals = Vec::new();
+        for (i, d) in upcoming.iter().enumerate() {
+            if d.mode != DanmakuMode::Scroll
+                || d.content.is_empty()
+                || upcoming[..i].iter().any(|prev| {
+                    prev.mode == d.mode && prev.color == d.color && prev.content == d.content
+                })
+                || self
+                    .visual_cache
+                    .get(&d.content, d.color, scale, now, AtlasKind::Scrolling)
+                    .is_some()
+            {
+                continue;
+            }
+            let width = self.measure_text_width(context, &d.content);
+            if let Some(visual) = self.build_visual_from_scratch_layout(&d.content, d.color, width)
+            {
+                visuals.push(visual);
+            }
+        }
+        if !visuals.is_empty()
+            && let Some(renderer) = &self.gsk_renderer
+        {
+            let mut pending: Vec<_> = visuals.iter_mut().collect();
+            self.visual_cache
+                .bake(renderer, scale, AtlasKind::Scrolling, &mut pending, now);
+        }
     }
 
     pub fn update(&mut self, context: &Context, screen_width: f32, time_milis: f64) -> bool {
@@ -818,7 +876,7 @@ impl DanmakwRenderer {
         }
         self.last_time = time_milis;
 
-        if !self.defer_bake {
+        if !self.defer_visual {
             self.visual_cache.maybe_prune(time_milis);
         }
 
@@ -834,8 +892,6 @@ impl DanmakwRenderer {
                 changed = true;
             }
         }
-        self.danmaku_queue = danmaku_queue;
-
         let speed = self.effective_speed();
         for text in self.scroll_danmaku.iter_mut() {
             // Use the scheduled entry time even if the frame or seek preroll crossed it late.
@@ -888,16 +944,22 @@ impl DanmakwRenderer {
             changed = true;
         }
 
-        if self.bake_pending(time_milis, false) {
-            changed = true;
+        if !self.defer_visual {
+            if self.bake_pending(time_milis) {
+                changed = true;
+            } else {
+                let upcoming = danmaku_queue
+                    .prepare_until(time_milis + PREPARE_AHEAD_MS, MAX_VISUALS_PER_FRAME);
+                self.prepare_upcoming(context, upcoming, time_milis);
+            }
         }
+        self.danmaku_queue = danmaku_queue;
 
         had_scroll || !self.scroll_danmaku.is_empty() || changed
     }
 
     pub fn add_danmaku(&mut self, context: &Context, screen_width: f32, danmaku: Danmaku) {
         self.add_danmaku_ref(context, screen_width, &danmaku, None);
-        self.bake_pending(self.last_time, false);
     }
 
     pub fn clear_danmaku(&mut self) {
@@ -907,7 +969,6 @@ impl DanmakwRenderer {
         self.bottom_center_danmaku.clear();
         self.top_center_tracker.clear();
         self.bottom_center_tracker.clear();
-        self.bake_deadline = None;
     }
 
     pub fn scrolled_top_y(&self, row: usize) -> f32 {
