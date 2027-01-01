@@ -1,6 +1,7 @@
 use std::{
     cell::{
         Cell,
+        OnceCell,
         RefCell,
     },
     collections::{
@@ -80,6 +81,7 @@ static CAROUSEL_IMAGE_SEMAPHORE: LazyLock<tokio::sync::Semaphore> =
 #[derive(Clone)]
 struct SliceState {
     item: TuItem,
+    title_layout: OnceCell<Option<pango::Layout>>,
     /// Current animated normalized width fraction in [0, 1].
     frac: f64,
     frac_vel: f64,
@@ -98,6 +100,7 @@ impl SliceState {
     fn new(item: TuItem, initial_frac: f64, is_active: bool) -> Self {
         Self {
             item,
+            title_layout: OnceCell::new(),
             frac: initial_frac,
             frac_vel: 0.0,
             active_t: if is_active { 1.0 } else { 0.0 },
@@ -106,6 +109,25 @@ impl SliceState {
             image_alpha: 0.0,
             cancellable: None,
         }
+    }
+
+    fn collapsed_title(&self, stage: &ResumeSliceStage) -> Option<&pango::Layout> {
+        self.title_layout
+            .get_or_init(|| {
+                let text = collapsed_title_text(&self.item);
+                if text.trim().is_empty() {
+                    return None;
+                }
+                let layout = stage.create_pango_layout(Some(&text));
+                let mut font = pango::FontDescription::new();
+                font.set_weight(pango::Weight::Bold);
+                font.set_size(11 * pango::SCALE);
+                layout.set_font_description(Some(&font));
+                layout.set_ellipsize(pango::EllipsizeMode::End);
+                layout.set_single_paragraph_mode(true);
+                Some(layout)
+            })
+            .as_ref()
     }
 
     fn cancel_load(&mut self) {
@@ -505,6 +527,7 @@ mod imp {
                     if cleared_dots || cleared_slice {
                         obj.set_cursor_from_name(None);
                         if cleared_slice {
+                            obj.queue_allocate();
                             imp.ensure_ticking();
                         } else {
                             obj.queue_draw();
@@ -687,6 +710,14 @@ mod imp {
     }
 
     impl WidgetImpl for ResumeSliceStage {
+        fn unroot(&self) {
+            // Reparenting can replace the widget's Pango context.
+            for slice in self.slices.borrow_mut().iter_mut() {
+                slice.title_layout.take();
+            }
+            self.parent_unroot();
+        }
+
         fn request_mode(&self) -> gtk::SizeRequestMode {
             gtk::SizeRequestMode::HeightForWidth
         }
@@ -1037,53 +1068,48 @@ mod imp {
                 }
 
                 // Clean show/movie title on collapsed slices, fading smoothly as slivers narrow.
-                if collapsed_vis > 0.08 && (quad.bot_r - quad.bot_l) > 54.0 {
-                    let title_text = collapsed_title_text(&slice.item);
-                    if !title_text.trim().is_empty() {
-                        let title_layout = obj.create_pango_layout(Some(&title_text));
-                        let mut title_font = pango::FontDescription::new();
-                        title_font.set_weight(pango::Weight::Bold);
-                        title_font.set_size(11 * pango::SCALE);
-                        title_layout.set_font_description(Some(&title_font));
-                        title_layout.set_ellipsize(pango::EllipsizeMode::End);
-                        title_layout.set_single_paragraph_mode(true);
-                        let (_, th) = title_layout.pixel_size();
+                if collapsed_vis > 0.08
+                    && (quad.bot_r - quad.bot_l) > 54.0
+                    && let Some(title_layout) = slice.collapsed_title(&obj)
+                {
+                    // Use the title centerline so the previous ellipsis cannot shift the bounds.
+                    let t_y = 0.74;
+                    let edge_l = quad.top_l * (1.0 - t_y) + quad.bot_l * t_y;
+                    let edge_r = quad.top_r * (1.0 - t_y) + quad.bot_r * t_y;
+                    let inner_x = edge_l + 16.0;
+                    let avail_w = (edge_r - inner_x - 14.0).max(0.0);
+                    let width_vis = ((avail_w - 56.0) / 40.0).clamp(0.0, 1.0);
 
-                        let title_y = h * 0.74 - th as f32 * 0.5;
-                        let t_y = ((title_y + th as f32) / h).clamp(0.0, 1.0);
-                        let edge_l = quad.top_l * (1.0 - t_y) + quad.bot_l * t_y;
-                        let edge_r = quad.top_r * (1.0 - t_y) + quad.bot_r * t_y;
-                        let inner_x = edge_l + 16.0;
-                        let avail_w = (edge_r - inner_x - 14.0).max(0.0);
-                        let width_vis = ((avail_w - 56.0) / 40.0).clamp(0.0, 1.0);
-
-                        if width_vis > 0.02 {
-                            let opacity = collapsed_vis as f64
-                                * width_vis as f64
-                                * (0.86 + 0.14 * hover_t as f64);
-                            let (shadow_rgba, text_rgba) = if is_dark {
-                                (
-                                    gdk::RGBA::new(0.0, 0.0, 0.0, 0.65),
-                                    gdk::RGBA::new(1.0, 1.0, 1.0, 0.95),
-                                )
-                            } else {
-                                (
-                                    gdk::RGBA::new(1.0, 1.0, 1.0, 0.65),
-                                    gdk::RGBA::new(0.08, 0.08, 0.11, 0.92),
-                                )
-                            };
-                            title_layout.set_width((avail_w * pango::SCALE as f32) as i32);
-                            src.push_opacity(opacity);
-                            src.save();
-                            src.translate(&graphene::Point::new(inner_x, title_y + 1.0));
-                            src.append_layout(&title_layout, &shadow_rgba);
-                            src.restore();
-                            src.save();
-                            src.translate(&graphene::Point::new(inner_x, title_y));
-                            src.append_layout(&title_layout, &text_rgba);
-                            src.restore();
-                            src.pop();
+                    if width_vis > 0.02 {
+                        let opacity = collapsed_vis as f64
+                            * width_vis as f64
+                            * (0.86 + 0.14 * hover_t as f64);
+                        let (shadow_rgba, text_rgba) = if is_dark {
+                            (
+                                gdk::RGBA::new(0.0, 0.0, 0.0, 0.65),
+                                gdk::RGBA::new(1.0, 1.0, 1.0, 0.95),
+                            )
+                        } else {
+                            (
+                                gdk::RGBA::new(1.0, 1.0, 1.0, 0.65),
+                                gdk::RGBA::new(0.08, 0.08, 0.11, 0.92),
+                            )
+                        };
+                        let width = avail_w.floor() as i32 * pango::SCALE;
+                        if title_layout.width() != width {
+                            title_layout.set_width(width);
                         }
+                        let title_y = h * t_y - title_layout.pixel_size().1 as f32 * 0.5;
+                        src.push_opacity(opacity);
+                        src.save();
+                        src.translate(&graphene::Point::new(inner_x, title_y + 1.0));
+                        src.append_layout(title_layout, &shadow_rgba);
+                        src.restore();
+                        src.save();
+                        src.translate(&graphene::Point::new(inner_x, title_y));
+                        src.append_layout(title_layout, &text_rgba);
+                        src.restore();
+                        src.pop();
                     }
                 }
 
@@ -1095,16 +1121,11 @@ mod imp {
                     stage_snap.append_node(src_node);
                 } else {
                     let overlap = if i + 1 < n { 1.0 } else { 0.0 };
-                    let mask = gtk::Snapshot::new();
-                    let path = quad.path(h, overlap);
-                    mask.append_fill(&path, gsk::FillRule::Winding, &gdk::RGBA::WHITE);
-                    if let Some(mask_node) = mask.to_node() {
-                        stage_snap.append_node(gsk::MaskNode::new(
-                            src_node,
-                            mask_node,
-                            gsk::MaskMode::Alpha,
-                        ));
-                    }
+                    stage_snap.append_node(gsk::FillNode::new(
+                        src_node,
+                        &quad.path(h, overlap),
+                        gsk::FillRule::Winding,
+                    ));
                 }
             }
 
@@ -1382,6 +1403,7 @@ mod imp {
                     }
                 }
                 self.hud_progress.set(0.0);
+                self.obj().queue_allocate();
                 self.obj().notify_active_index();
                 self.obj().emit_by_name::<()>("slide-changed", &[&clamped]);
                 self.ensure_ticking();
@@ -1452,6 +1474,9 @@ mod imp {
             }
             self.last_hover_switch_us.set(now_us);
             self.hovered_index.set(Some(hit));
+            if prev.is_none() {
+                self.obj().queue_allocate();
+            }
             self.obj().set_cursor_from_name(Some("pointer"));
             self.obj().set_active_index(hit as u32);
             self.ensure_ticking();
@@ -1473,7 +1498,6 @@ mod imp {
                 let dt = (elapsed_us as f64 / 1_000_000.0).clamp(0.0, 0.05);
 
                 let still_moving = imp.step_physics(dt);
-                widget.queue_allocate();
                 widget.queue_draw();
 
                 if still_moving {
@@ -1503,11 +1527,13 @@ mod imp {
             let spring_decay = (-omega * dt).exp();
 
             let mut moving = false;
+            let mut widths_changed = false;
 
             for (i, slice) in slices.iter_mut().enumerate() {
                 let target_w = targets[i];
                 // The exact spring solution carries velocity across mid-animation target changes.
                 let offset = slice.frac - target_w;
+                widths_changed |= offset.abs() > f64::EPSILON || slice.frac_vel != 0.0;
                 let step = (slice.frac_vel + omega * offset) * dt;
                 slice.frac = (target_w + (offset + step) * spring_decay).clamp(0.0, 1.0);
                 slice.frac_vel = (slice.frac_vel - omega * step) * spring_decay;
@@ -1548,12 +1574,15 @@ mod imp {
                 }
             }
 
-            // Re-normalize animated fractions to sum strictly to 1.0 so right edge never jitters.
-            let sum: f64 = slices.iter().map(|s| s.frac).sum();
-            if sum > 1e-6 {
-                for s in slices.iter_mut() {
-                    s.frac /= sum;
+            // Fades and page translations only need a repaint once slice widths settle.
+            if widths_changed {
+                let sum: f64 = slices.iter().map(|s| s.frac).sum();
+                if sum > 1e-6 {
+                    for s in slices.iter_mut() {
+                        s.frac /= sum;
+                    }
                 }
+                self.obj().queue_allocate();
             }
 
             let out_p = self.outgoing_progress.get();
@@ -1721,6 +1750,7 @@ impl ResumeSliceStage {
             if same_order {
                 for (slice, item) in slices.iter_mut().zip(capped) {
                     slice.item = item;
+                    slice.title_layout.take();
                 }
                 self.queue_draw();
                 return;
@@ -1810,6 +1840,7 @@ impl ResumeSliceStage {
         }
 
         imp.slices.replace(new_slices);
+        self.queue_allocate();
         self.notify_active_index();
         self.emit_by_name::<()>("slide-changed", &[&(active as u32)]);
         imp.ensure_ticking();
