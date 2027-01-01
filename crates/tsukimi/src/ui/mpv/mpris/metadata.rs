@@ -10,6 +10,7 @@ use mpris_server::{
 };
 
 use crate::{
+    mpris_common::ART_MAX_DIMENSION,
     ui::{
         mpv::page::MPVPage,
         provider::tu_item::TuItem,
@@ -19,7 +20,7 @@ use crate::{
         },
     },
     utils::{
-        resolve_picture_file,
+        resolve_picture_file_with_size,
         spawn,
     },
 };
@@ -68,7 +69,8 @@ impl MPVPage {
             self,
             async move {
                 if let Some(source) = source
-                    && let Ok(file) = resolve_picture_file(source).await
+                    && let Ok(file) =
+                        resolve_picture_file_with_size(source, Some(ART_MAX_DIMENSION)).await
                 {
                     metadata.set_art_url(Some(file.uri()));
                 }

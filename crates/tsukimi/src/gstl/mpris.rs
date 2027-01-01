@@ -33,8 +33,9 @@ use crate::{
     APP_ID,
     CLIENT_ID,
     gstl::player::imp::ListRepeatMode,
+    mpris_common::ART_MAX_DIMENSION,
     utils::{
-        resolve_picture_file,
+        resolve_picture_file_with_size,
         spawn,
     },
 };
@@ -147,7 +148,8 @@ impl MusicPlayer {
             async move {
                 if let Some(core_song) = imp.active_core_song().as_ref() {
                     if let Some(source) = core_song.image_source()
-                        && let Ok(file) = resolve_picture_file(source).await
+                        && let Ok(file) =
+                            resolve_picture_file_with_size(source, Some(ART_MAX_DIMENSION)).await
                     {
                         metadata.set_art_url(Some(file.uri()));
                     };

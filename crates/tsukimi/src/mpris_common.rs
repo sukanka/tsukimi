@@ -4,6 +4,9 @@ use gtk::{
 };
 use mpris_server::zbus::fdo;
 
+/// Desktop media controls can show artwork much larger than an in-app thumbnail.
+pub(crate) const ART_MAX_DIMENSION: u32 = 900;
+
 pub async fn raise_window() -> fdo::Result<()> {
     if let Some(app) = gio::Application::default()
         && let Ok(gtk_app) = app.downcast::<gtk::Application>()
