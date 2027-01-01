@@ -49,9 +49,8 @@ const DEFAULT_HEIGHT: i32 = 540;
 const MAX_HEIGHT: i32 = 620;
 const MAX_SLANT_PX: f32 = 200.0;
 
-// Critically-damped spring for slice width transitions.
+// The width spring uses critical damping to avoid overshoot.
 const WIDTH_STIFFNESS: f64 = 220.0;
-const WIDTH_DAMPING: f64 = 29.7;
 const VISUAL_RATE: f64 = 7.5;
 const HUD_RISE_PX: f32 = 10.0;
 const HUD_FADE_IN_SECS: f64 = 0.28;
@@ -1467,11 +1466,11 @@ mod imp {
             let id = obj.add_tick_callback(move |widget, clock| {
                 let imp = widget.imp();
                 let now = clock.frame_time();
-                let dt = imp
+                let elapsed_us = imp
                     .last_frame_us
                     .replace(Some(now))
-                    .map(|prev| ((now - prev) as f64 / 1_000_000.0).clamp(0.001, 0.05))
-                    .unwrap_or(1.0 / 60.0);
+                    .map_or_else(|| clock.refresh_info(now).0, |prev| now - prev);
+                let dt = (elapsed_us as f64 / 1_000_000.0).clamp(0.0, 0.05);
 
                 let still_moving = imp.step_physics(dt);
                 widget.queue_allocate();
@@ -1500,15 +1499,18 @@ mod imp {
             let targets = target_fractions(count, active, hovered.is_some());
             let exp_visual = 1.0 - (-VISUAL_RATE * dt).exp();
             let exp_image = 1.0 - (-IMAGE_FADE_RATE * dt).exp();
+            let omega = WIDTH_STIFFNESS.sqrt();
+            let spring_decay = (-omega * dt).exp();
 
             let mut moving = false;
 
             for (i, slice) in slices.iter_mut().enumerate() {
                 let target_w = targets[i];
-                let disp = slice.frac - target_w;
-                let acc = -WIDTH_STIFFNESS * disp - WIDTH_DAMPING * slice.frac_vel;
-                slice.frac_vel += acc * dt;
-                slice.frac = (slice.frac + slice.frac_vel * dt).clamp(0.0, 1.0);
+                // The exact spring solution carries velocity across mid-animation target changes.
+                let offset = slice.frac - target_w;
+                let step = (slice.frac_vel + omega * offset) * dt;
+                slice.frac = (target_w + (offset + step) * spring_decay).clamp(0.0, 1.0);
+                slice.frac_vel = (slice.frac_vel - omega * step) * spring_decay;
 
                 if (slice.frac - target_w).abs() < 0.0004 && slice.frac_vel.abs() < 0.0008 {
                     slice.frac = target_w;
