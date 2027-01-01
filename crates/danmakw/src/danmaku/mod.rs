@@ -17,6 +17,8 @@ pub struct Danmaku {
 pub struct ScrollingDanmaku {
     pub visual: Option<DanmakuVisual>,
     pub(crate) source_index: Option<usize>,
+    /// Effective entry time, adjusted on speed changes to keep the current position.
+    pub(crate) start_ms: f64,
     pub x: f32,
     pub row: usize,
     pub velocity_x: f32,

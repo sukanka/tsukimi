@@ -517,6 +517,7 @@ mod imp {
 
             if self.obj().playback_ready()
                 && !self.loading_box.is_visible()
+                && !self.danmaku_sync.is_pending()
                 && self.danmaku_popover_content.enabled()
             {
                 self.danmakw.set_paused(paused);
@@ -844,9 +845,12 @@ impl MPVPage {
 
     fn resume_danmaku_after_seek(&self, time_millis: f64) {
         let imp = self.imp();
+        if !self.playback_ready() || !self.has_danmaku() || !imp.danmaku_popover_content.enabled() {
+            return;
+        }
         self.sync_danmaku_position(time_millis);
 
-        if !self.paused() {
+        if !self.paused() && !imp.loading_box.is_visible() {
             imp.danmakw.start_rendering();
         }
     }
@@ -921,8 +925,19 @@ impl MPVPage {
         let ready = enabled && self.has_danmaku() && self.playback_ready();
         imp.danmakw.set_visible(ready);
         if !ready {
-            imp.danmaku_sync.reset();
+            if !self.playback_ready() {
+                imp.danmaku_sync.reset();
+            }
             imp.danmakw.stop_rendering();
+            return;
+        }
+        if imp.loading_box.is_visible() && !imp.seeking.get() {
+            // Initial loading can finish with PlaybackRestart without a preceding Seek.
+            imp.danmaku_sync.begin_seek();
+        }
+        // A track may finish loading or be enabled before the seek has completed.
+        if imp.danmaku_sync.is_pending() {
+            imp.danmakw.set_paused(true);
             return;
         }
         self.sync_danmaku_position(imp.last_playback_position.get() * 1000.0);
@@ -1011,7 +1026,7 @@ impl MPVPage {
         self.next_danmaku_generation();
         self.clear_danmaku(DanmakuPopoverStatus::Idle);
         self.update_danmaku_rendering(false);
-        self.update_seeking(false, 0.0);
+        self.update_seeking(false);
         imp.video.update_paused(true);
         self.set_paused(true);
         self.toast(message);
@@ -1026,6 +1041,7 @@ impl MPVPage {
         self.remove_timeout();
         self.next_danmaku_generation();
         self.update_danmaku_rendering(false);
+        imp.danmaku_sync.reset();
         imp.seeking.set(false);
         imp.video_scale.hide_preview();
         let (title1, title2) = if let Some(series_name) = item.series_name() {
@@ -1521,14 +1537,22 @@ impl MPVPage {
                             obj.update_duration(value);
                         }
                         ListenEvent::DemuxerCacheIdle(_) => {}
-                        ListenEvent::PausedForCache(true, time_millis)
-                        | ListenEvent::Seek(time_millis) => {
-                            obj.update_seeking(true, time_millis);
+                        ListenEvent::Seek(_) | ListenEvent::PausedForCache(true, _) => {
+                            if matches!(value, ListenEvent::Seek(_)) {
+                                obj.imp().danmaku_sync.begin_seek();
+                            }
+                            obj.update_seeking(true);
                         }
                         ListenEvent::PausedForCache(false, time_millis)
                         | ListenEvent::PlaybackRestart(time_millis) => {
                             let was_seeking = obj.get_seeking();
-                            obj.update_seeking(false, time_millis);
+                            obj.update_seeking(false);
+                            if matches!(value, ListenEvent::PlaybackRestart(_))
+                                && let Some(position) =
+                                    obj.imp().danmaku_sync.finish_seek(time_millis)
+                            {
+                                obj.resume_danmaku_after_seek(position);
+                            }
                             if was_seeking && obj.imp().file_loaded.get() {
                                 obj.handle_callback(BackType::Back);
                                 obj.notify_seeked((time_millis / 1000.0) as i64);
@@ -1627,10 +1651,7 @@ impl MPVPage {
             self.update_skip_segment_button(value as f64);
         }
 
-        if let Some(time_millis) = imp
-            .danmaku_sync
-            .observe_position(value as f64 * 1000.0, imp.seeking.get())
-        {
+        if let Some(time_millis) = imp.danmaku_sync.observe_position(value as f64 * 1000.0) {
             self.resume_danmaku_after_seek(time_millis);
         }
     }
@@ -1710,9 +1731,10 @@ impl MPVPage {
         self.handle_callback(BackType::Start);
     }
 
-    fn update_seeking(&self, seeking: bool, time_millis: f64) {
+    fn update_seeking(&self, seeking: bool) {
         let imp = self.imp();
-        let was_seeking = imp.seeking.replace(seeking);
+        let was_loading = imp.loading_box.is_visible();
+        imp.seeking.set(seeking);
         imp.loading_box.set_visible(seeking);
         imp.spinner.set_visible(seeking);
 
@@ -1721,15 +1743,14 @@ impl MPVPage {
         }
 
         if seeking {
-            if !was_seeking {
-                imp.danmaku_sync.begin_seek();
-            }
             imp.danmakw.set_paused(true);
-            return;
-        }
-
-        if let Some(position) = imp.danmaku_sync.finish_seek(time_millis) {
-            self.resume_danmaku_after_seek(position);
+        } else if was_loading
+            && !imp.danmaku_sync.is_pending()
+            && !self.paused()
+            && self.has_danmaku()
+        {
+            // Resume the paused clock without replaying the scene after a cache stall.
+            imp.danmakw.start_rendering();
         }
     }
 
@@ -1764,7 +1785,7 @@ impl MPVPage {
         self.next_danmaku_generation();
         self.clear_danmaku(DanmakuPopoverStatus::Idle);
         self.remove_timeout();
-        self.update_seeking(false, 0.0);
+        self.update_seeking(false);
         self.update_danmaku_rendering(false);
         self.imp().video.update_paused(true);
         self.set_paused(true);
@@ -2060,7 +2081,7 @@ impl MPVPage {
         self.reset_skippable_segments();
         self.next_danmaku_generation();
         self.update_danmaku_rendering(false);
-        self.update_seeking(false, 0.0);
+        self.update_seeking(false);
         self.set_paused(true);
         if imp.file_loaded.get() {
             imp.video.park_cached();

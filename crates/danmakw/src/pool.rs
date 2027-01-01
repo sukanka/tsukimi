@@ -221,7 +221,7 @@ mod imp {
                 return;
             }
             self.speed_factor.set(v);
-            self.renderer.borrow_mut().speed_factor = v;
+            self.renderer.borrow_mut().set_speed_factor(v);
             self.obj().notify_speed_factor();
         }
 

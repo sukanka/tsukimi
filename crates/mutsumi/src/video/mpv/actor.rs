@@ -456,7 +456,11 @@ impl SendMpv {
                         self.has_first_frame.set(true);
                         self.publish_win32_swapchain();
                     }
-                    let time_millis = self.get_property::<f64>("audio-pts").unwrap_or(0.0) * 1000.0;
+                    let time_millis = self
+                        .get_property::<f64>("time-pos")
+                        .or_else(|_| self.get_property::<f64>("audio-pts"))
+                        .unwrap_or(0.0)
+                        * 1000.0;
                     let _ = MPV_EVENT_CHANNEL
                         .tx
                         .send(ListenEvent::PlaybackRestart(time_millis));

@@ -344,6 +344,15 @@ impl DanmakwRenderer {
         (self.speed_factor as f32).max(0.05)
     }
 
+    pub(crate) fn set_speed_factor(&mut self, factor: f64) {
+        let previous = self.effective_speed();
+        self.speed_factor = factor;
+        let ratio = f64::from(previous) / f64::from(self.effective_speed());
+        for text in &mut self.scroll_danmaku {
+            text.start_ms = self.last_time - (self.last_time - text.start_ms) * ratio;
+        }
+    }
+
     fn has_any_free_scroll_edge(&self, width: f32) -> bool {
         if self.intensity.allows_overlay() {
             return true;
@@ -493,9 +502,11 @@ impl DanmakwRenderer {
     }
 
     fn add_danmaku_ref(
-        &mut self, context: &Context, screen_width: f32, content: &str, color: Color,
-        mode: DanmakuMode, source_index: Option<usize>,
+        &mut self, context: &Context, screen_width: f32, danmaku: &Danmaku,
+        source_index: Option<usize>,
     ) -> bool {
+        let content = danmaku.content.as_str();
+        let color = danmaku.color;
         if content.is_empty() {
             return false;
         }
@@ -504,7 +515,7 @@ impl DanmakwRenderer {
         let now_ms = self.last_time;
         let scale = self.scale_factor;
 
-        match mode {
+        match danmaku.mode {
             DanmakuMode::TopCenter => {
                 let Some(target_row) = self
                     .top_center_tracker
@@ -622,6 +633,11 @@ impl DanmakwRenderer {
                         source_index
                     } else {
                         None
+                    },
+                    start_ms: if source_index.is_some() {
+                        danmaku.start
+                    } else {
+                        now_ms
                     },
                     x: screen_width,
                     row: target_row,
@@ -787,16 +803,23 @@ impl DanmakwRenderer {
     }
 
     pub fn update(&mut self, context: &Context, screen_width: f32, time_milis: f64) -> bool {
+        if !time_milis.is_finite() || time_milis < 0.0 {
+            return false;
+        }
         let delta_time = (time_milis - self.last_time) as f32;
+        if !self.defer_visual && delta_time.abs() > RESET_DELTA_MS && !self.danmaku_queue.is_empty()
+        {
+            self.rebuild_visible_state_at(context, screen_width, time_milis);
+            return true;
+        }
+        // A frame timestamp can predate the monotonic clock used to resume playback.
+        if delta_time < 0.0 {
+            return false;
+        }
         self.last_time = time_milis;
 
         if !self.defer_bake {
             self.visual_cache.maybe_prune(time_milis);
-        }
-
-        if delta_time.abs() > RESET_DELTA_MS {
-            self.danmaku_queue.reset_time(time_milis);
-            return false;
         }
 
         let had_scroll = !self.scroll_danmaku.is_empty();
@@ -806,14 +829,7 @@ impl DanmakwRenderer {
         let range = danmaku_queue.pop_to_time_range(time_milis);
         for idx in range {
             if let Some(d) = danmaku_queue.get(idx)
-                && self.add_danmaku_ref(
-                    context,
-                    screen_width,
-                    &d.content,
-                    d.color,
-                    d.mode,
-                    Some(idx),
-                )
+                && self.add_danmaku_ref(context, screen_width, d, Some(idx))
             {
                 changed = true;
             }
@@ -822,7 +838,9 @@ impl DanmakwRenderer {
 
         let speed = self.effective_speed();
         for text in self.scroll_danmaku.iter_mut() {
-            text.x += text.velocity_x * delta_time * speed;
+            // Use the scheduled entry time even if the frame or seek preroll crossed it late.
+            let elapsed = (time_milis - text.start_ms) as f32;
+            text.x = screen_width + text.velocity_x * elapsed * speed;
         }
 
         let before_scroll = self.scroll_danmaku.len();
@@ -878,14 +896,7 @@ impl DanmakwRenderer {
     }
 
     pub fn add_danmaku(&mut self, context: &Context, screen_width: f32, danmaku: Danmaku) {
-        self.add_danmaku_ref(
-            context,
-            screen_width,
-            &danmaku.content,
-            danmaku.color,
-            danmaku.mode,
-            None,
-        );
+        self.add_danmaku_ref(context, screen_width, &danmaku, None);
         self.bake_pending(self.last_time, false);
     }
 
