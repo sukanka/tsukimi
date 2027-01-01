@@ -2,10 +2,16 @@ name: Arch Linux
 
 on:
   workflow_call:
+    outputs:
+      revision:
+        description: Git commit count used in the package version
+        value: ${{ jobs.build.outputs.revision }}
 
 jobs:
   build:
     name: Build (amd64)
+    outputs:
+      revision: ${{ steps.metadata.outputs.revision }}
     runs-on: ubuntu-latest
     container:
       image: archlinux:latest
@@ -29,12 +35,14 @@ jobs:
           fetch-tags: true
 
       - name: Prepare package metadata
+        id: metadata
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           base_version="$(sed -n 's/^version = "\([^"]*\)"/\1/p' crates/tsukimi/Cargo.toml | head -n1)"
           test -n "$base_version"
           revision_count="$(git rev-list --count HEAD)"
           git_hash="$(git rev-parse --short=7 HEAD)"
+          echo "revision=${revision_count}" >> "$GITHUB_OUTPUT"
           sed -i "s/^pkgver=.*/pkgver=${base_version}.r${revision_count}.g${git_hash}/" PKGBUILD
           grep '^pkgver=' PKGBUILD
 
